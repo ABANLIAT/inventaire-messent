@@ -17,5 +17,8 @@ window.INV_CONFIG = {
   referencePath: "RAVALEMENT/INFO OUVRIERS/INVENTAIRE/APPLICATION POUR INVENTAIRE/reference_telephone.json",
 
   /* Où les téléphones déposent les inventaires terminés (l'appli centrale les récupère) */
-  depotPath: "RAVALEMENT/INFO OUVRIERS/INVENTAIRE/APPLICATION POUR INVENTAIRE/INVENTAIRES TELEPHONE"
+  depotPath: "RAVALEMENT/INFO OUVRIERS/INVENTAIRE/APPLICATION POUR INVENTAIRE/INVENTAIRES TELEPHONE",
+
+  /* Où ranger les photos du permis : <année> - PERMIS DE CONDUIRE / <Prénom NOM> / */
+  permisPath: "RAVALEMENT/INFO OUVRIERS/PERMIS DE CONDUIRE"
 };

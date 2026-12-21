@@ -141,6 +141,16 @@ dialog h3{margin:0 0 8px}
 .sel{display:flex;gap:6px;flex-wrap:wrap}
 .sel button{border:2px solid var(--sep);background:#fff;border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer}
 .sel button.on{border-color:var(--navy);background:var(--navy);color:#fff}
+/* photos */
+.photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px}
+.permis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.ph{position:relative;aspect-ratio:1;border-radius:12px;overflow:hidden;background:#f5f8fe;border:2px dashed #9fb4d8;display:grid;place-items:center;font-weight:700;color:var(--navy);font-size:14px;text-align:center;cursor:pointer;padding:4px;width:100%}
+.permis .ph{aspect-ratio:1.58}
+.ph.pris{border:2px solid #bfe5cf;padding:0}
+.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ph .x{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:15px;cursor:pointer}
+.ph .lb{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);color:#fff;font-size:12px;padding:3px 2px}
+.ph .gros{font-size:30px;line-height:1.1}
 </style>
 </head>
 <body>
@@ -148,6 +158,7 @@ dialog h3{margin:0 0 8px}
 <div id="toast"></div>
 <canvas id="confettis"></canvas>
 <dialog id="dlg"></dialog>
+<input type="file" id="fpick" accept="image/*" style="display:none" onchange="photosChoisies(this.files)">
 <script src="config.js"></script>
 <script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js"></script>
 <script>if(!window.msal){document.write('<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js"><\/script>');}</script>
@@ -234,6 +245,90 @@ async function lireFichier(path) { return graph("/drives/" + await drive() + "/r
 async function ecrireFichier(path, texte) {
   await graph("/drives/" + await drive() + "/root:/" + encChemin(path) + ":/content", { method: "PUT", headers: { "Content-Type": "application/json" }, body: texte });
 }
+async function ecrirePhoto(path, blob) {
+  await graph("/drives/" + await drive() + "/root:/" + encChemin(path) + ":/content", { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body: blob });
+}
+
+/* ---------- photos : gardées dans le téléphone (IndexedDB) jusqu'à l'envoi ---------- */
+const DOSSIER_PHOTOS = "PHOTOS CAMIONS";   // à côté du dossier « INVENTAIRES TELEPHONE », dans l'appli centrale
+let idbP = null;
+function idb() {
+  if (!idbP) idbP = new Promise((ok, ko) => { const r = indexedDB.open("inv_photos", 1); r.onupgradeneeded = () => r.result.createObjectStore("p"); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+  return idbP;
+}
+async function idbOp(mode, fn) { const db = await idb(); return new Promise((ok, ko) => { const tx = db.transaction("p", mode), rq = fn(tx.objectStore("p")); tx.oncomplete = () => ok(rq.result); tx.onerror = () => ko(tx.error); }); }
+const photoPut = (k, b) => idbOp("readwrite", (s) => s.put(b, k));
+const photoGet = (k) => idbOp("readonly", (s) => s.get(k));
+const photoDel = (k) => idbOp("readwrite", (s) => s.delete(k)).catch(() => {});
+const URLS = {};
+function vignettes() {
+  document.querySelectorAll("img[data-k]").forEach(async (im) => {
+    const k = im.dataset.k;
+    if (!URLS[k]) { const b = await photoGet(k).catch(() => null); if (!b) return; URLS[k] = URL.createObjectURL(b); }
+    im.src = URLS[k];
+  });
+}
+function compresser(file) {   // 1600 px maxi, JPEG : ~300 Ko par photo
+  return new Promise((ok, ko) => {
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { const s = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement("canvas");
+      cv.width = Math.round(im.naturalWidth * s); cv.height = Math.round(im.naturalHeight * s); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(u); cv.toBlob((b) => b ? ok(b) : ko(new Error("photo illisible")), "image/jpeg", 0.8); };
+    im.onerror = () => { URL.revokeObjectURL(u); ko(new Error("photo illisible")); };
+    im.src = u;
+  });
+}
+let PICK = null;
+function prendrePhoto(cible) { PICK = cible; const f = $("fpick"); f.value = ""; f.multiple = cible === "etat"; f.click(); }
+async function photosChoisies(files) {
+  const cible = PICK; if (!files || !files.length || !cible) return;
+  const liste = Array.from(files); toast("📸 Enregistrement de " + liste.length + " photo" + (liste.length > 1 ? "s" : "") + "…", 1500);
+  const c = camion(camId), nouv = [];
+  for (const f of liste) { try { const bl = await compresser(f), k = "p" + uid(); await photoPut(k, bl); nouv.push(k); } catch (e) { toast("Photo non enregistrée : " + esc(e.message), 4000); } }
+  if (!nouv.length) return;
+  const b = brouillonOuNeuf(c); b.photos = b.photos || { etat: [] }; b.photos.etat = b.photos.etat || [];
+  if (cible === "etat") b.photos.etat = b.photos.etat.concat(nouv);
+  else { if (b.photos[cible]) photoDel(b.photos[cible]); b.photos[cible] = nouv[0]; }
+  sauverBrouillon(c.id, b); vibre();
+  const y = scrollY; rendre(); scrollTo(0, y);
+  if (cible !== "etat") toast("✅ Permis " + (cible === "permisRecto" ? "recto" : "verso") + " pris en photo");
+}
+async function supprimerPhoto(cible, k) {
+  if (!confirm("Supprimer cette photo ?")) return;
+  const c = camion(camId), b = brouillon(c.id); if (!b || !b.photos) return;
+  if (cible === "etat") b.photos.etat = (b.photos.etat || []).filter((x) => x !== k); else b.photos[cible] = null;
+  photoDel(k); sauverBrouillon(c.id, b);
+  const y = scrollY; rendre(); scrollTo(0, y);
+}
+function tuile(cible, k, label) {
+  if (k) return '<div class="ph pris"' + (cible !== "etat" ? ' onclick="prendrePhoto(\'' + cible + '\')"' : '') + '><img data-k="' + k + '" alt=""><span class="lb">' + label + '</span><button class="x" onclick="event.stopPropagation();supprimerPhoto(\'' + cible + '\',\'' + k + '\')">✕</button></div>';
+  return '<button class="ph" onclick="prendrePhoto(\'' + cible + '\')"><span><span class="gros">📷</span><br>' + label + '</span></button>';
+}
+const estPermis = (it) => /permis/i.test(it.nom);
+/* ---------- titulaire du permis → dossier PERMIS DE CONDUIRE / <année> - PERMIS DE CONDUIRE / <Prénom NOM> ---------- */
+const PERMIS_RACINE = CFG.permisPath || CFG.depotPath.split("/").slice(0, -3).join("/") + "/PERMIS DE CONDUIRE";
+const sansAccent = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const mots = (s) => sansAccent(s).toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 1);
+const nomsChauffeur = (c) => String(c.chauffeur || "").split(/\s*[\/&,+]\s*|\s+et\s+/i).map((x) => x.trim()).filter((x) => x && !/dispo|sans chauffeur|^\?+$/i.test(x));
+function titulaireDe(c, b) { if (b && b.titulaire != null) return b.titulaire; const n = nomsChauffeur(b && b.chauffeur != null ? { chauffeur: b.chauffeur } : c); return n.length === 1 ? n[0] : ""; }
+function dossierTitulaire(nom) {   // reprend le dossier déjà existant de la personne (ex. « Greg JALLAIS »), sinon « Prénom NOM »
+  const m = mots(nom); if (!m.length) return "";
+  let best = null, score = 0;
+  (REF.titulaires || []).forEach((t) => {
+    const tm = mots(t), nomFam = mots(t.split(/\s+/).filter((w) => w.length > 1 && w === w.toUpperCase()).join(" "));
+    const communs = tm.filter((w) => m.indexOf(w) >= 0), s = communs.length + (nomFam.some((w) => communs.indexOf(w) >= 0) ? 1 : 0);
+    if (s >= 2 && s > score) { best = t; score = s; }
+  });
+  if (best) return best;
+  const w = sansAccent(nom).replace(/[\\/:*?"<>|#%]/g, " ").trim().split(/\s+/);
+  return w.map((x, i) => i === w.length - 1 && w.length > 1 ? x.toUpperCase() : x.charAt(0).toUpperCase() + x.slice(1).toLowerCase()).join(" ");
+}
+const dossierPermisRel = (nom) => "PERMIS DE CONDUIRE/" + REF.campagne + " - PERMIS DE CONDUIRE/" + dossierTitulaire(nom);
+function majTitulaire(v) { const c = camion(camId), b = brouillonOuNeuf(c); b.titulaire = v.trim(); sauverBrouillon(c.id, b); const el = $("perm-ou"); if (el) el.innerHTML = ouPermis(b.titulaire); }
+function choisirTitulaire(v) { majTitulaire(v); const y = scrollY; rendre(); scrollTo(0, y); }
+const ouPermis = (nom) => nom ? "📂 Rangé dans PERMIS DE CONDUIRE › " + esc(REF.campagne) + " › <b>" + esc(dossierTitulaire(nom)) + "</b>" : "⚠️ Indique à qui est le permis";
+const photosDe = (b) => (b && b.photos) || { etat: [] };
+function clesPhotos(b) { const p = photosDe(b); return [p.permisRecto, p.permisVerso].concat(p.etat || []).filter(Boolean); }
 
 /* ---------- données ---------- */
 function demoRef() {
@@ -312,7 +407,7 @@ function txtAvant(c, it) {
 /* ---------- affichage ---------- */
 function erreur(html) { $("app").innerHTML = '<div class="top"><span class="logo">MESSENT</span><span class="t">Inventaire camions</span></div><div class="erreur">' + html + '</div><button class="btn sec" onclick="location.reload()">Réessayer</button>'; }
 function entete(titre, sous, gauche) {
-  const n = fileEnvoi().length;
+  const n = fileEnvoi().filter((x) => !x.photoKey).length;
   return '<div class="top">' + (gauche || '<span class="logo">MESSENT</span>') + '<span class="t">' + esc(titre) + (sous ? '<small>' + esc(sous) + '</small>' : '') + '</span>' +
     '<button class="pastille' + (n ? '' : ' ok') + '" onclick="voirFile()">' + (n ? "⏳ " + n + " à envoyer" : "✓ à jour") + '</button></div>';
 }
@@ -388,7 +483,7 @@ function brouillonOuNeuf(c) { return brouillon(c.id) || { debut: nowISO(), rep: 
 function majKm(v) { const c = camion(camId), b = brouillonOuNeuf(c); b.km = v.replace(/\D/g, ""); sauverBrouillon(c.id, b); $("kmav").innerHTML = kmAvant(c, b.km); }
 function majChauffeur(v) { const c = camion(camId), b = brouillonOuNeuf(c); b.chauffeur = v; sauverBrouillon(c.id, b); }
 function commencer() { const c = camion(camId), b = brouillonOuNeuf(c); sauverBrouillon(c.id, b); secIdx = premiereSectionIncomplete(c, b); vue = "saisie"; rendre(); scrollTo(0, 0); }
-function abandonner() { if (!confirm("Effacer l'inventaire en cours de ce camion ?")) return; localStorage.removeItem(cleBrouillon(camId)); rendre(); }
+function abandonner() { if (!confirm("Effacer l'inventaire en cours de ce camion (et ses photos) ?")) return; clesPhotos(brouillon(camId)).forEach(photoDel); localStorage.removeItem(cleBrouillon(camId)); rendre(); }
 function retourAccueil() { vue = "accueil"; rendre(); scrollTo(0, 0); }
 function premiereSectionIncomplete(c, b) {
   const its = itemsDe(c, b);
@@ -411,7 +506,7 @@ function rendreSaisie() {
   const der = secIdx === SECTIONS.length - 1;
   h += '<div class="pied"><div>' + (secIdx > 0 ? '<button class="btn sec" onclick="allerSection(' + (secIdx - 1) + ')">‹ ' + SECTIONS[secIdx - 1].court + '</button>' : '') +
     '<button class="btn ' + (der ? "vert" : "navy") + '" onclick="' + (der ? "allerBilan()" : "allerSection(" + (secIdx + 1) + ")") + '">' + (der ? "🏁 Voir le bilan" : SECTIONS[secIdx + 1].emo + " " + SECTIONS[secIdx + 1].court + " ›") + '</button></div></div>';
-  $("app").innerHTML = h;
+  $("app").innerHTML = h; vignettes();
   const st = document.querySelector(".steps"), tp = document.querySelector(".top"); if (st && tp) st.style.top = tp.offsetHeight + "px";
 }
 function carte(c, b, it) {
@@ -430,6 +525,12 @@ function carte(c, b, it) {
     if (it.type === "date" && r.ok !== false) h += '<div class="petit"><span>Date</span><input type="date" value="' + esc(r.info != null ? r.info : it.info || "") + '" onchange="info(' + id + ',this.value)"></div>';
     if (it.type === "oui" && (it.info || r.info)) h += '<div class="petit"><span>Info</span><input value="' + esc(r.info != null ? r.info : it.info || "") + '" onchange="info(' + id + ',this.value)"></div>';
   }
+  if (estPermis(it) && r.ok !== false) { const p = photosDe(b), tit = titulaireDe(c, b), noms = nomsChauffeur(c);
+    h += '<div class="petit"><span>Permis de</span><input list="titus" value="' + esc(tit) + '" placeholder="Prénom NOM du chauffeur" onchange="majTitulaire(this.value)"></div>' +
+      '<datalist id="titus">' + (REF.titulaires || []).map((t) => '<option value="' + esc(t) + '">').join("") + '</datalist>';
+    if (noms.length > 1) h += '<div class="sel" style="margin-top:8px">' + noms.map((n) => '<button class="' + (tit === n ? "on" : "") + '" onclick="choisirTitulaire(\'' + esc(n.replace(/'/g, "\\'")) + '\')">' + esc(n) + '</button>').join("") + '</div>';
+    h += '<div class="avant" id="perm-ou">' + ouPermis(tit) + '</div>';
+    h += '<div class="permis">' + tuile("permisRecto", p.permisRecto, "Recto (face avant)") + tuile("permisVerso", p.permisVerso, "Verso (arrière)") + '</div>'; }
   if (d) h += '<div class="diff ' + d.cls + '">' + d.txt + '</div>';
   h += r.note != null ? '<div class="petit"><span>💬</span><input value="' + esc(r.note) + '" placeholder="Remarque (cassé, volé, à remplacer…)" onchange="note(' + id + ',this.value)"></div>' : '<button class="note-btn" onclick="note(' + id + ',\'\',true)">💬 Ajouter une remarque</button>';
   if (it.ajout) h += ' <button class="note-btn" style="color:var(--red)" onclick="retirerAjout(' + id + ')">🗑️ Retirer cet article ajouté</button>';
@@ -503,11 +604,13 @@ function rendreBilan() {
   h += '<div class="kpis"><div><b style="color:var(--green)">' + a.ok + '</b><span>👍 conformes</span></div><div><b style="color:var(--red)">' + a.alertes.length + '</b><span>⚠️ à regarder</span></div><div><b style="color:var(--blue)">' + a.plus.length + '</b><span>⬆️ en plus</span></div></div>';
   const bloc = (titre, l, tag) => l.length ? '<h2>' + titre + '</h2><div class="liste">' + l.map((x) => '<div class="li" onclick="revoir(\'' + x.it.id + '\')"><span class="emo" style="width:36px;height:36px;font-size:20px">' + emoji(x.it.nom) + '</span><span class="tx"><b>' + esc(x.it.nom) + '</b><small>' + (x.d ? x.d.txt : esc(x.it.cat)) + '</small></span><span class="tag ' + tag + '">›</span></div>').join("") + '</div>' : '';
   h += bloc("⏳ Pas encore vérifié", a.attente, "t-o") + bloc("⚠️ À regarder", a.alertes, "t-r") + bloc("⬆️ En plus / nouveau", a.plus, "t-b");
-  const km = b.km ? kmTxt(b.km) : "";
+  const km = b.km ? kmTxt(b.km) : "", et = photosDe(b).etat || [];
+  h += '<h2>📸 Photos de l\'état du camion' + (et.length ? ' <span class="tag t-g">' + et.length + '</span>' : '') + '</h2><p class="sub">Fais le tour du camion : avant, arrière, les 2 côtés, la cabine, le chargement, les dégâts… Elles sont rangées par année pour comparer.</p>' +
+    '<div class="photos">' + et.map((k, i) => tuile("etat", k, "Photo " + (i + 1))).join("") + '<button class="ph" onclick="prendrePhoto(\'etat\')"><span><span class="gros">📷</span><br>' + (et.length ? "Ajouter" : "Prendre des photos") + '</span></button></div>';
   h += '<h2>📝 Commentaire</h2><textarea class="fld" placeholder="Dégâts, propreté, matériel à commander…" oninput="majCommentaire(this.value)">' + esc(b.commentaire || "") + '</textarea>';
   h += '<p class="sub" style="margin-top:10px">' + (km ? "Kilométrage : " + km : "⚠️ Kilométrage non saisi") + ' · <button class="lien" onclick="vue=\'camion\';rendre()">modifier</button></p>';
   h += '<div class="pied"><div><button class="btn vert" onclick="envoyer()">📤 Envoyer au bureau</button></div></div>';
-  $("app").innerHTML = h;
+  $("app").innerHTML = h; vignettes();
 }
 function majCommentaire(v) { const c = camion(camId), b = brouillon(c.id); b.commentaire = v; sauverBrouillon(c.id, b); }
 function revoir(id) { const c = camion(camId), b = brouillon(c.id), it = itemDe(c, b, id); secIdx = Math.max(0, SECTIONS.findIndex((s) => s.cat === it.cat)); vue = "saisie"; rendre(); setTimeout(() => { const el = $("a_" + id); if (el) el.scrollIntoView({ block: "center" }); }, 30); }
@@ -517,15 +620,36 @@ async function envoyer() {
   const c = camion(camId), b = brouillon(c.id), a = analyse(c, b);
   if (a.attente.length && !confirm(a.attente.length + " article(s) ne sont pas vérifiés : ils seront notés « non vérifié ».\n\nEnvoyer quand même ?")) return;
   if (!b.km && !confirm("Le kilométrage n'est pas saisi. Envoyer quand même ?")) return;
+  const ph = photosDe(b), itP = itemsDe(c, b).find(estPermis);
+  if (itP && rep(b, itP.id).ok !== false && (!ph.permisRecto || !ph.permisVerso) && !confirm("Le permis n'est pas pris en photo " + (!ph.permisRecto && !ph.permisVerso ? "(recto et verso)" : !ph.permisRecto ? "(recto)" : "(verso)") + ".\n\nEnvoyer quand même ?")) return;
+  if (!(ph.etat || []).length && !confirm("Aucune photo de l'état du camion.\n\nEnvoyer quand même ?")) return;
   const its = itemsDe(c, b), d = new Date(), id = "t" + uid();
+  /* photos : PHOTOS CAMIONS / Camion 75 - GS-456-BW / 2026 / 2026-12-21 14h30 Etat 01.jpg */
+  const propre = (s) => String(s || "").replace(/[\\/:*?"<>|#%]/g, "-").replace(/\s+/g, " ").trim();
+  const dossierRel = DOSSIER_PHOTOS + "/" + propre("Camion " + (c.num || c.id) + (c.plaque ? " - " + c.plaque : "")) + "/" + propre(REF.campagne);
+  const racine = CFG.depotPath.replace(/\/[^/]*$/, "") + "/" + dossierRel;
+  const pref = today() + " " + pad(d.getHours()) + "h" + pad(d.getMinutes()) + " ";
+  const envoisPhotos = [], photos = { dossier: dossierRel, etat: [] };
+  /* permis : RAVALEMENT/INFO OUVRIERS/PERMIS DE CONDUIRE/2026 - PERMIS DE CONDUIRE/Greg JALLAIS/2026-12-21 Permis recto.jpg */
+  if (ph.permisRecto || ph.permisVerso) {
+    const tit = titulaireDe(c, b);
+    if (!tit) { alert("Indique à qui est le permis (Prénom NOM) pour le ranger dans le bon dossier."); if (itP) revoir(itP.id); return; }
+    photos.titulaire = tit; photos.permisDossier = dossierPermisRel(tit);
+    const rp = PERMIS_RACINE.replace(/\/PERMIS DE CONDUIRE$/, "") + "/" + photos.permisDossier;
+    if (ph.permisRecto) { photos.permisRecto = today() + " Permis recto.jpg"; envoisPhotos.push({ path: rp + "/" + photos.permisRecto, photoKey: ph.permisRecto, camionId: c.id }); }
+    if (ph.permisVerso) { photos.permisVerso = today() + " Permis verso.jpg"; envoisPhotos.push({ path: rp + "/" + photos.permisVerso, photoKey: ph.permisVerso, camionId: c.id }); }
+  }
+  (ph.etat || []).forEach((k, i) => { const n = pref + "Etat " + pad(i + 1) + ".jpg"; photos.etat.push(n); envoisPhotos.push({ path: racine + "/" + n, photoKey: k, camionId: c.id }); });
   const inv = { app: "INV-MESSENT", version: 1, id, camionId: c.id, num: c.num, plaque: c.plaque, badge: c.badge, chauffeur: (b.chauffeur != null ? b.chauffeur : c.chauffeur || "").trim(),
     campagne: REF.campagne, date: today(), debut: b.debut, fin: nowISO(), par: MOI, source: "telephone", km: b.km || "", commentaire: (b.commentaire || "").trim(),
     lignes: its.map((it) => { const r = rep(b, it.id), cmp = compare(c, it, r);
       return { itemId: it.id, cat: it.cat, nom: it.nom, type: it.type, ok: r.ok === true || r.ok === false ? r.ok : (it.type === "qte" && r.qte != null ? r.qte > 0 : null), qte: it.type === "qte" ? (r.qte == null ? null : r.qte) : null,
         info: r.info != null ? r.info : it.info || "", note: (r.note || "").trim(), ecart: cmp ? cmp.k : "", nouveau: !!it.ajout }; }),
-    retires: Object.keys(b.retires || {}).filter((k) => b.retires[k]).map((k) => { const it = c.items.find((x) => x.id === k); return { itemId: k, nom: it ? it.nom : "" }; }) };
+    retires: Object.keys(b.retires || {}).filter((k) => b.retires[k]).map((k) => { const it = c.items.find((x) => x.id === k); return { itemId: k, nom: it ? it.nom : "" }; }),
+    photos: envoisPhotos.length ? photos : null };
   const nomF = "inv_" + String(c.num || c.id).replace(/\W/g, "") + "_" + today() + "_" + pad(d.getHours()) + pad(d.getMinutes()) + "_" + id + ".json";
-  const f = fileEnvoi(); f.push({ path: CFG.depotPath + "/" + nomF, texte: JSON.stringify(inv, null, 1), camionId: c.id });
+  /* les photos partent d'abord, l'inventaire en dernier : le bureau ne le voit qu'une fois les photos arrivées */
+  const f = fileEnvoi().concat(envoisPhotos); f.push({ path: CFG.depotPath + "/" + nomF, texte: JSON.stringify(inv, null, 1), camionId: c.id });
   ecrireLS("inv_file", f);
   const e = envoyes(); e[c.id] = { campagne: REF.campagne, date: nowISO() }; ecrireLS("inv_envoyes", e);
   localStorage.removeItem(cleBrouillon(c.id));
@@ -541,13 +665,20 @@ async function traiterFile() {
     while (f.length) {
       if (!DEMO && !navigator.onLine) break;
       const it = f[0];
-      try { if (DEMO) { await new Promise((r) => setTimeout(r, 600)); ecrireLS("inv_demo_envois", lireLS("inv_demo_envois", []).concat([JSON.parse(it.texte)])); } else await ecrireFichier(it.path, it.texte); }
+      try {
+        if (it.photoKey) {
+          const bl = await photoGet(it.photoKey).catch(() => null);
+          if (bl) { if (DEMO) { await new Promise((r) => setTimeout(r, 250)); ecrireLS("inv_demo_photos", lireLS("inv_demo_photos", []).concat([it.path + " (" + Math.round(bl.size / 1024) + " Ko)"])); } else await ecrirePhoto(it.path, bl); }
+        } else if (DEMO) { await new Promise((r) => setTimeout(r, 600)); ecrireLS("inv_demo_envois", lireLS("inv_demo_envois", []).concat([JSON.parse(it.texte)])); }
+        else await ecrireFichier(it.path, it.texte);
+      }
       catch (e) { console.warn(e); if (e.status === 401 || e.status === 403) toast("Accès refusé au dossier SharePoint (" + e.status + ")", 5000); break; }
       f = fileEnvoi().filter((x) => x.path !== it.path); ecrireLS("inv_file", f);
+      if (it.photoKey) photoDel(it.photoKey);
     }
   } finally { envoiEnCours = false; if (vue !== "saisie" && vue !== "camion") rendre(); }
 }
-function voirFile() { const n = fileEnvoi().length; toast(n ? n + " inventaire(s) en attente d'envoi : ils partiront dès qu'il y aura du réseau." : "Tout est bien arrivé au bureau ✓", 3500); if (n) traiterFile(); }
+function voirFile() { const f = fileEnvoi(), n = f.filter((x) => !x.photoKey).length, p = f.length - n; toast(f.length ? n + " inventaire(s)" + (p ? " et " + p + " photo(s)" : "") + " en attente d'envoi : ils partiront dès qu'il y aura du réseau." : "Tout est bien arrivé au bureau ✓", 3500); if (f.length) traiterFile(); }
 addEventListener("online", traiterFile);
 
 /* ---------- fête ---------- */
