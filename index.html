@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1e2f4d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Inventaire">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Inventaire camions — MESSENT</title>
+<style>
+:root{--navy:#1e2f4d;--navy2:#2c4470;--red:#b03335;--bg:#eef2f8;--card:#fff;--ink:#1c2536;--mut:#66738a;--sep:#d5dceb;--fill:#eef2f8;--green:#1f8a4c;--orange:#d07a00;--blue:#2b6cd4}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,"Segoe UI",Roboto,system-ui,sans-serif;overflow-x:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+#app{max-width:640px;margin:0 auto;padding:0 14px calc(110px + env(safe-area-inset-bottom))}
+.top{position:sticky;top:0;z-index:5;margin:0 -14px 12px;padding:calc(env(safe-area-inset-top) + 8px) 12px 10px;background:var(--navy);color:#fff;display:flex;align-items:center;gap:8px;min-height:56px}
+.top .t{flex:1;font-weight:700;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .t small{display:block;font-weight:500;font-size:12.5px;opacity:.75}
+.top button{background:rgba(255,255,255,.12);border:0;color:#fff;border-radius:10px;min-height:40px;min-width:40px;padding:0 12px;font-size:15px;font-weight:600;cursor:pointer}
+.logo{background:#fff;color:var(--navy);font-weight:800;border-radius:7px;padding:4px 8px;font-size:14px;letter-spacing:.5px}
+.pastille{font-size:12.5px;font-weight:700;border-radius:99px;padding:4px 9px;background:var(--orange);color:#fff;white-space:nowrap;border:0;cursor:pointer}
+.pastille.ok{background:rgba(255,255,255,.16)}
+h1{font-size:28px;margin:8px 2px 4px;line-height:1.1}
+h2{font-size:20px;margin:20px 2px 8px}
+.sub{color:var(--mut);margin:0 2px 14px}
+.carte{background:var(--card);border-radius:16px;padding:14px 16px;box-shadow:0 1px 2px rgba(20,30,60,.06)}
+.btn{display:flex;justify-content:center;align-items:center;gap:8px;width:100%;min-height:54px;border:0;border-radius:14px;background:var(--red);color:#fff;font-weight:700;font-size:18px;cursor:pointer;padding:0 18px}
+.btn:active{filter:brightness(.9)}
+.btn.sec{background:var(--card);color:var(--navy);box-shadow:inset 0 0 0 2px var(--sep)}
+.btn.vert{background:var(--green)}
+.btn.navy{background:var(--navy)}
+.btn:disabled{opacity:.45}
+.lien{background:none;border:0;color:var(--blue);font-weight:600;padding:10px 0;cursor:pointer;font-size:15px}
+.fld{width:100%;min-height:48px;border:2px solid var(--sep);border-radius:12px;padding:8px 12px;background:#fff;font-size:17px}
+.fld:focus{outline:0;border-color:var(--blue)}
+label.l{display:block;font-size:13.5px;color:var(--mut);font-weight:600;margin:10px 2px 4px}
+/* accueil */
+.hero{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;border-radius:20px;padding:18px;display:flex;align-items:center;gap:16px;margin-bottom:14px}
+.ring{flex:none;width:92px;height:92px;position:relative}
+.ring svg{width:92px;height:92px;transform:rotate(-90deg)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:22px}
+.hero h1{margin:0;color:#fff;font-size:24px}
+.hero p{margin:4px 0 0;opacity:.8;font-size:15px}
+.rech{width:100%;height:46px;border:0;border-radius:12px;padding:0 14px;background:#fff;font-size:17px;margin:4px 0 12px;box-shadow:0 1px 2px rgba(20,30,60,.06)}
+.camion{display:flex;align-items:center;gap:12px;width:100%;background:var(--card);border:0;border-radius:16px;padding:12px;margin-bottom:10px;text-align:left;cursor:pointer;box-shadow:0 1px 2px rgba(20,30,60,.06)}
+.camion:active{transform:scale(.99)}
+.num{flex:none;width:56px;height:56px;border-radius:14px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:22px;background:var(--navy2);line-height:1}
+.num small{display:block;font-size:10px;font-weight:600;opacity:.8;text-align:center}
+.camion .tx{flex:1;min-width:0}
+.camion .tx b{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plq{display:inline-block;font-weight:700;font-size:13px;letter-spacing:.04em;padding:1px 6px;border-radius:5px;border:1.5px solid var(--sep);margin-top:3px}
+.etat{flex:none;font-size:12.5px;font-weight:700;padding:5px 9px;border-radius:99px;white-space:nowrap}
+.e-fait{background:#e3f4ea;color:var(--green)}.e-cours{background:#fff1dc;color:var(--orange)}.e-afaire{background:var(--fill);color:var(--mut)}.e-envoi{background:#e5eefc;color:var(--blue)}
+/* identité */
+.idg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.idg>div{background:var(--card);border-radius:14px;padding:10px 12px}
+.idg span{display:block;font-size:12.5px;color:var(--mut);font-weight:600}
+.idg b{font-size:20px}
+.idg .w{grid-column:1/-1}
+.avant{font-size:13.5px;color:var(--mut);margin-top:4px}
+.diffkm{font-weight:700;color:var(--blue)}
+/* étapes */
+.steps{display:flex;gap:6px;margin:0 0 12px;position:sticky;top:60px;z-index:4;background:var(--bg);padding:6px 0}
+.steps button{flex:1;border:0;border-radius:12px;background:var(--card);padding:7px 4px 6px;cursor:pointer;font-size:12.5px;font-weight:700;color:var(--mut);position:relative;overflow:hidden}
+.steps button .e{display:block;font-size:20px;line-height:1.1}
+.steps button i{position:absolute;left:0;bottom:0;height:4px;background:var(--green)}
+.steps button.on{background:var(--navy);color:#fff}
+.barre{height:10px;border-radius:99px;background:#dde3ee;overflow:hidden;margin:4px 0 14px}
+.barre i{display:block;height:100%;background:linear-gradient(90deg,var(--green),#43c37a);border-radius:99px;transition:width .3s}
+/* articles */
+.art{background:var(--card);border-radius:18px;padding:14px;margin-bottom:12px;border:3px solid transparent;transition:border-color .2s,transform .15s;box-shadow:0 1px 2px rgba(20,30,60,.06)}
+.art.fait{border-color:#bfe5cf}
+.art.alerte{border-color:#f0b9ba;background:#fff8f8}
+.art.plus{border-color:#bcd3f5}
+.art.actif{transform:scale(1.01)}
+.ah{display:flex;align-items:center;gap:10px}
+.emo{flex:none;width:46px;height:46px;border-radius:12px;background:var(--fill);display:grid;place-items:center;font-size:26px}
+.ah .tx{flex:1;min-width:0}
+.ah b{font-size:18px;display:block;line-height:1.2}
+.avd{display:inline-block;margin-top:3px;font-size:13px;font-weight:600;color:var(--mut);background:var(--fill);border-radius:8px;padding:2px 8px}
+.ok-ico{flex:none;font-size:22px}
+.ctl{margin-top:12px}
+.stp{display:flex;align-items:center;gap:10px}
+.stp button.pm{flex:none;width:64px;height:64px;border-radius:16px;border:0;background:var(--fill);font-size:34px;font-weight:700;cursor:pointer;color:var(--navy)}
+.stp button.pm:active{background:#dbe3f0}
+.stp output{flex:1;text-align:center;font-size:40px;font-weight:800;font-variant-numeric:tabular-nums}
+.stp output.vide{color:#b8c2d4}
+.pareil{margin-top:10px;width:100%;min-height:46px;border:2px dashed #9fb4d8;background:#f5f8fe;color:var(--navy);border-radius:12px;font-weight:700;cursor:pointer;font-size:15.5px}
+.yn{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.yn button{min-height:58px;border:0;border-radius:14px;background:var(--fill);font-size:18px;font-weight:800;cursor:pointer;color:var(--navy)}
+.yn .y.on{background:var(--green);color:#fff}
+.yn .n.on{background:var(--red);color:#fff}
+.diff{margin-top:10px;border-radius:10px;padding:8px 12px;font-weight:700;font-size:15px}
+.d-moins{background:#fde8e8;color:var(--red)}
+.d-plus{background:#e5eefc;color:var(--blue)}
+.d-egal{background:#e3f4ea;color:var(--green)}
+.d-warn{background:#fff1dc;color:#9a5a00}
+.petit{display:flex;gap:8px;align-items:center;margin-top:10px}
+.petit input{flex:1;min-height:42px;border:2px solid var(--sep);border-radius:10px;padding:4px 10px;font-size:16px;background:#fff}
+.petit input:focus{outline:0;border-color:var(--blue)}
+.petit span{font-size:13px;color:var(--mut);font-weight:600;white-space:nowrap}
+.note-btn{background:none;border:0;color:var(--mut);font-size:14px;font-weight:600;padding:8px 0 0;cursor:pointer}
+.ajout{border:2px dashed var(--sep);background:none;border-radius:16px;width:100%;min-height:54px;color:var(--mut);font-weight:700;cursor:pointer;margin-bottom:12px}
+.pied{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(255,255,255,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--sep);padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+.pied>div{max-width:612px;margin:0 auto;display:flex;gap:10px}
+.pied .btn{min-height:52px}
+.pied .btn.sec{flex:0 0 32%}
+/* bilan */
+.score{display:flex;align-items:center;gap:14px}
+.score .gros{font-size:44px;font-weight:900;line-height:1}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.kpis div{background:var(--card);border-radius:14px;padding:10px;text-align:center}
+.kpis b{display:block;font-size:26px}
+.kpis span{font-size:12.5px;color:var(--mut);font-weight:600}
+.liste{background:var(--card);border-radius:16px;overflow:hidden}
+.liste .li{display:flex;align-items:center;gap:10px;padding:11px 14px;border-top:1px solid var(--fill);cursor:pointer}
+.liste .li:first-child{border-top:0}
+.liste .li .tx{flex:1;min-width:0}
+.liste .li small{display:block;color:var(--mut);font-size:13.5px}
+.tag{font-size:13px;font-weight:800;border-radius:8px;padding:3px 8px;white-space:nowrap}
+.t-r{background:#fde8e8;color:var(--red)}.t-b{background:#e5eefc;color:var(--blue)}.t-o{background:#fff1dc;color:#9a5a00}.t-g{background:#e3f4ea;color:var(--green)}
+textarea.fld{min-height:90px;resize:vertical}
+/* fête */
+.fete{text-align:center;padding:40px 10px}
+.fete .big{font-size:84px;line-height:1}
+.fete h1{font-size:30px}
+#confettis{position:fixed;inset:0;pointer-events:none;z-index:30}
+/* divers */
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 64px);transform:translateX(-50%);z-index:40;background:#1c1c1e;color:#fff;border-radius:14px;padding:10px 16px;font-size:15px;display:none;max-width:calc(100% - 28px);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.centre{text-align:center;padding:50px 14px}
+.erreur{background:#fde8e8;color:#7a1c1c;border-radius:14px;padding:14px;margin:14px 0}
+.mini{font-size:12.5px;opacity:.8}
+.ban{background:#fff1dc;color:#7a4a00;border-radius:12px;padding:10px 14px;font-size:14.5px;margin-bottom:12px}
+dialog{border:0;border-radius:18px;padding:18px;width:min(420px,calc(100% - 28px))}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h3{margin:0 0 8px}
+.sel{display:flex;gap:6px;flex-wrap:wrap}
+.sel button{border:2px solid var(--sep);background:#fff;border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer}
+.sel button.on{border-color:var(--navy);background:var(--navy);color:#fff}
+</style>
+</head>
+<body>
+<div id="app"><div class="centre">Chargement…</div></div>
+<div id="toast"></div>
+<canvas id="confettis"></canvas>
+<dialog id="dlg"></dialog>
+<script src="config.js"></script>
+<script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js"></script>
+<script>if(!window.msal){document.write('<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js"><\/script>');}</script>
+<script>
+"use strict";
+const CFG = window.INV_CONFIG || {};
+const DEMO = /[?&]demo=1/.test(location.search);
+const GRAPH = "https://graph.microsoft.com/v1.0";
+const SCOPES = ["Files.ReadWrite.All", "Sites.Read.All"];
+const SECTIONS = [
+  { cat: "Camion", emo: "🚚", court: "Camion" },
+  { cat: "Électroportatif", emo: "🔋", court: "Électro" },
+  { cat: "Autres", emo: "🧰", court: "Autres" }
+];
+
+/* ---------- petits outils ---------- */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => (s == null ? "" : String(s)).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+const pad = (n) => (n < 10 ? "0" : "") + n;
+const isoDe = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const today = () => isoDe(new Date());
+const nowISO = () => { const d = new Date(); return today() + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds()); };
+const fmtDate = (iso) => iso ? String(iso).substring(0, 10).split("-").reverse().join("/") : "";
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const kmTxt = (v) => { const d = String(v || "").replace(/\D/g, ""); return d ? Number(d).toLocaleString("fr-FR").replace(/[\u202f\u00a0]/g, " ") + " km" : ""; };
+const lireLS = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? def : v; } catch (e) { return def; } };
+const ecrireLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast("Mémoire du téléphone pleine !"); } };
+function toast(t, ms) { const el = $("toast"); el.innerHTML = t; el.style.display = "block"; clearTimeout(el._t); el._t = setTimeout(() => el.style.display = "none", ms || 2600); }
+function vibre(n) { try { navigator.vibrate && navigator.vibrate(n || 12); } catch (e) {} }
+
+function emoji(nom) {
+  const n = String(nom).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const T = [["escabeau", "🪜"], ["echelle", "🪜"], ["enrouleur", "🧵"], ["rallonge", "🧵"], ["batterie", "🔋"], ["chargeur", "🔌"], ["visseuse", "🪛"], ["perfo", "🔨"], ["meuleuse", "⚙️"], ["malaxeur", "🌀"], ["karcher", "💦"], ["nettoyeur", "💦"], ["lance", "🚿"], ["tuyau", "➰"], ["diable", "🛒"], ["echafaudage", "🏗️"], ["combinaison", "🧥"], ["compresseur", "💨"], ["extincteur", "🧯"], ["gilet", "🦺"], ["triangle", "⚠️"], ["roue", "🛞"], ["carte grise", "📄"], ["permis", "🪪"], ["vignette", "📄"], ["assurance", "📄"], ["controle", "🔧"], ["proprete", "🧽"], ["seau", "🪣"], ["mastic", "🧴"], ["trousse", "🩹"], ["badge", "🏷️"]];
+  for (const [k, e] of T) if (n.indexOf(k) >= 0) return e;
+  return "📦";
+}
+
+/* ---------- état ---------- */
+let REF = null;             // reference_telephone.json (préparé par le PC)
+let msalApp = null, compte = null, driveId = null;
+let MOI = "";
+let vue = "accueil", camId = null, secIdx = 0, recherche = "";
+
+const cleBrouillon = (id) => "inv_brouillon_" + (REF ? REF.campagne : "") + "_" + id;
+const brouillon = (id) => lireLS(cleBrouillon(id), null);
+const sauverBrouillon = (id, b) => { b.maj = nowISO(); ecrireLS(cleBrouillon(id), b); };
+const envoyes = () => lireLS("inv_envoyes", {});
+const fileEnvoi = () => lireLS("inv_file", []);
+
+/* ---------- connexion Microsoft / SharePoint ---------- */
+async function initAuth() {
+  if (DEMO) { MOI = "Démo"; return true; }
+  if (!window.msal) { erreur("Bibliothèque Microsoft non chargée. Vérifie la connexion internet puis rouvre l'appli."); return false; }
+  msalApp = new msal.PublicClientApplication({
+    auth: { clientId: CFG.clientId, authority: "https://login.microsoftonline.com/" + CFG.tenant, redirectUri: location.origin + location.pathname.replace(/index\.html$/i, ""), navigateToLoginRequestUrl: false },
+    cache: { cacheLocation: "localStorage" }
+  });
+  try { const r = await msalApp.handleRedirectPromise(); if (r && r.account) compte = r.account; } catch (e) { console.warn(e); }
+  if (!compte) { const a = msalApp.getAllAccounts(); if (a.length) compte = a[0]; }
+  if (compte) MOI = compte.name || compte.username || "";
+  return !!compte;
+}
+function connexion() { msalApp.loginRedirect({ scopes: SCOPES, prompt: "select_account" }); }
+function deconnexion() { if (!confirm("Se déconnecter du compte Microsoft ?")) return; msalApp.logoutRedirect({ account: compte, postLogoutRedirectUri: location.origin + location.pathname }); }
+async function jeton() {
+  try { return (await msalApp.acquireTokenSilent({ scopes: SCOPES, account: compte })).accessToken; }
+  catch (e) { if (e instanceof msal.InteractionRequiredAuthError) msalApp.acquireTokenRedirect({ scopes: SCOPES, account: compte }); throw e; }
+}
+async function graph(url, opts) {
+  opts = opts || {};
+  opts.headers = Object.assign({ Authorization: "Bearer " + await jeton() }, opts.headers || {});
+  const r = await fetch(url.indexOf("http") === 0 ? url : GRAPH + url, opts);
+  if (!r.ok) { const t = await r.text().catch(() => ""); const e = new Error("SharePoint " + r.status + " " + t.substring(0, 160)); e.status = r.status; throw e; }
+  return r;
+}
+async function drive() {
+  if (driveId) return driveId;
+  driveId = localStorage.getItem("inv_drive");
+  if (!driveId) { driveId = (await (await graph("/sites/" + CFG.siteHost + ":" + CFG.sitePath + ":/drive?$select=id")).json()).id; localStorage.setItem("inv_drive", driveId); }
+  return driveId;
+}
+const encChemin = (p) => p.split("/").filter(Boolean).map(encodeURIComponent).join("/");
+async function lireFichier(path) { return graph("/drives/" + await drive() + "/root:/" + encChemin(path) + ":/content", { cache: "no-store" }); }
+async function ecrireFichier(path, texte) {
+  await graph("/drives/" + await drive() + "/root:/" + encChemin(path) + ":/content", { method: "PUT", headers: { "Content-Type": "application/json" }, body: texte });
+}
+
+/* ---------- données ---------- */
+function demoRef() {
+  const items = [["Camion", "Contrôle technique", "date", "2025-05-01"], ["Camion", "Carte grise", "oui", ""], ["Camion", "Gilet jaune", "oui", ""], ["Camion", "Extincteur", "oui", "N°41 · 2024"],
+    ["Électroportatif", "Visseuse", "serie", "213210392 (03/26)"], ["Électroportatif", "Batterie", "serie", "126950653 (02/26)"], ["Électroportatif", "Batterie", "serie", "201920612 (02/26)"], ["Électroportatif", "Malaxeur", "qte", ""],
+    ["Autres", "Enrouleur", "qte", ""], ["Autres", "Escabeau", "qte", ""], ["Autres", "Karcher", "qte", ""], ["Autres", "Diable", "qte", ""]]
+    .map((x, i) => ({ id: "i" + i, cat: x[0], nom: x[1], type: x[2], info: x[3] }));
+  const av = { i0: { ok: true, info: "2025-05-01" }, i1: { ok: true }, i2: { ok: true }, i3: { ok: true, info: "N°41 · 2024" }, i4: { ok: true, info: "213210392 (03/26)" }, i5: { ok: true, info: "126950653 (02/26)" }, i6: { ok: true, info: "201920612 (02/26)" }, i7: { qte: 1, ok: true }, i8: { qte: 2, ok: true }, i9: { qte: 2, ok: true }, i10: { qte: 1, ok: true }, i11: { qte: 1, ok: true } };
+  return { maj: nowISO(), campagne: "2026", camions: [
+    { id: "c75", num: "75", plaque: "GS-456-BW", chauffeur: "Grégory Jallais", badge: "00063", km: "29990", items, dernier: { campagne: "2025", date: "2025-12-19", km: "29990", par: "Reprise Excel", lignes: av } },
+    { id: "c88", num: "88", plaque: "HG-335-AY", chauffeur: "Anthony Migaud", badge: "00088", km: "3762", items, dernier: { campagne: "2025", date: "2025-12-19", km: "3762", par: "Reprise Excel", lignes: av }, fait: { date: today(), par: "Alexis BANLIAT" } }
+  ] };
+}
+async function chargerRef(silencieux) {
+  if (DEMO) {
+    try { const r = await fetch("../reference_telephone.json", { cache: "no-store" }); if (r.ok) { REF = await r.json(); return true; } } catch (e) {}
+    REF = demoRef(); return true;
+  }
+  try {
+    REF = await (await lireFichier(CFG.referencePath)).json();
+    ecrireLS("inv_ref", REF); localStorage.setItem("inv_ref_date", nowISO());
+    return true;
+  } catch (e) {
+    const c = lireLS("inv_ref", null);
+    if (c) { REF = c; if (!silencieux) toast("Hors connexion : liste du " + fmtDate(localStorage.getItem("inv_ref_date")), 3500); return true; }
+    erreur("Impossible de lire la liste des camions sur le SharePoint.<br><span class='mini'>" + esc(e.message) + "</span>");
+    return false;
+  }
+}
+const camion = (id) => REF.camions.find((c) => c.id === id);
+const itemsDe = (c, b) => c.items.concat((b && b.ajouts) || []).filter((i) => !(b && b.retires && b.retires[i.id]));
+const avantDe = (c, itemId) => (c.dernier && c.dernier.lignes && c.dernier.lignes[itemId]) || null;
+const anneeAvant = (c) => c.dernier ? (c.dernier.campagne || String(c.dernier.date || "").substring(0, 4)) : "";
+
+/* ---------- comparaison avec l'inventaire précédent ---------- */
+function rep(b, id) { return (b.rep && b.rep[id]) || {}; }
+function estFait(it, r) { return it.type === "qte" ? r.qte != null : r.ok === true || r.ok === false; }
+function compare(c, it, r) {
+  const av = avantDe(c, it.id);
+  if (!estFait(it, r)) return null;
+  if (it.type === "qte") {
+    const a = av && av.qte != null ? av.qte : null;
+    if (a == null) return { cls: "d-plus", txt: "Nouveau : " + r.qte, k: "nouveau" };
+    const d = r.qte - a;
+    if (d < 0) return { cls: "d-moins", txt: "⬇️ " + (-d) + " de moins que l'an dernier (" + a + " → " + r.qte + ")", k: "moins", n: -d };
+    if (d > 0) return { cls: "d-plus", txt: "⬆️ " + d + " de plus que l'an dernier (" + a + " → " + r.qte + ")", k: "plus", n: d };
+    return { cls: "d-egal", txt: "👍 Pareil que l'an dernier", k: "egal" };
+  }
+  if (r.ok === false) {
+    if (av && av.ok === true) return { cls: "d-moins", txt: "❌ Présent l'an dernier, plus là aujourd'hui", k: "manque" };
+    return { cls: "d-warn", txt: "❌ Absent" + (av && av.ok === false ? " (déjà absent l'an dernier)" : ""), k: "absent" };
+  }
+  if (it.type === "date" && r.info) {
+    const j = Math.round((new Date(r.info + "T12:00") - new Date(today() + "T12:00")) / 864e5);
+    if (j < 0) return { cls: "d-moins", txt: "⏰ Date dépassée depuis le " + fmtDate(r.info), k: "expire" };
+    if (j <= 60) return { cls: "d-warn", txt: "⏳ À renouveler bientôt (" + fmtDate(r.info) + ")", k: "bientot" };
+  }
+  if (it.type === "serie" && av && av.info && r.info && numSerie(av.info) !== numSerie(r.info)) return { cls: "d-warn", txt: "🔁 N° de série différent de l'an dernier (" + esc(numSerie(av.info)) + ")", k: "change" };
+  if (!av) return { cls: "d-plus", txt: "✨ Nouveau dans ce camion", k: "nouveau" };
+  return { cls: "d-egal", txt: "👍 Comme l'an dernier", k: "egal" };
+}
+const numSerie = (s) => String(s || "").replace(/\s*\(.*$/, "").replace(/\s+/g, "").toUpperCase();
+function txtAvant(c, it) {
+  const av = avantDe(c, it.id), an = anneeAvant(c);
+  if (!c.dernier) return "Premier inventaire";
+  if (!av) return "Pas dans l'inventaire " + an;
+  if (it.type === "qte") return "En " + an + " : " + (av.qte == null ? "?" : av.qte);
+  if (it.type === "date") return "En " + an + " : " + (av.ok === false ? "absent" : av.info ? fmtDate(av.info) : "OK");
+  return "En " + an + " : " + (av.ok === true ? "présent ✓" : av.ok === false ? "absent ✗" : "non vérifié");
+}
+
+/* ---------- affichage ---------- */
+function erreur(html) { $("app").innerHTML = '<div class="top"><span class="logo">MESSENT</span><span class="t">Inventaire camions</span></div><div class="erreur">' + html + '</div><button class="btn sec" onclick="location.reload()">Réessayer</button>'; }
+function entete(titre, sous, gauche) {
+  const n = fileEnvoi().length;
+  return '<div class="top">' + (gauche || '<span class="logo">MESSENT</span>') + '<span class="t">' + esc(titre) + (sous ? '<small>' + esc(sous) + '</small>' : '') + '</span>' +
+    '<button class="pastille' + (n ? '' : ' ok') + '" onclick="voirFile()">' + (n ? "⏳ " + n + " à envoyer" : "✓ à jour") + '</button></div>';
+}
+function rendre() {
+  if (vue === "connexion") return rendreConnexion();
+  if (!REF) return;
+  if (vue === "camion") return rendreCamion();
+  if (vue === "saisie") return rendreSaisie();
+  if (vue === "bilan") return rendreBilan();
+  if (vue === "fete") return rendreFete();
+  rendreAccueil();
+}
+function statut(c) {
+  const e = envoyes()[c.id];
+  if (c.fait) return { cls: "e-fait", txt: "✓ Fait" };
+  if (e && e.campagne === REF.campagne) return { cls: "e-envoi", txt: "📤 Envoyé" };
+  const b = brouillon(c.id);
+  if (b) { const its = itemsDe(c, b), f = its.filter((i) => estFait(i, rep(b, i.id))).length; return { cls: "e-cours", txt: "En cours " + Math.round(f / Math.max(1, its.length) * 100) + " %" }; }
+  return { cls: "e-afaire", txt: "À faire" };
+}
+function rendreConnexion() {
+  $("app").innerHTML = '<div class="top"><span class="logo">MESSENT</span><span class="t">Inventaire camions</span></div>' +
+    '<div class="centre"><div style="font-size:70px">🚚</div><h1>Inventaire des camions</h1><p class="sub">Connecte-toi avec ton compte Microsoft MESSENT pour faire l\'inventaire et l\'envoyer au bureau.</p>' +
+    '<button class="btn navy" onclick="connexion()">Se connecter</button></div>';
+}
+function rendreAccueil() {
+  const cs = REF.camions.slice().sort((a, b) => (Number(a.num) || 999) - (Number(b.num) || 999));
+  const faits = cs.filter((c) => statut(c).cls === "e-fait" || statut(c).cls === "e-envoi").length;
+  const p = cs.length ? faits / cs.length : 0, R = 40, C = 2 * Math.PI * R;
+  const q = recherche.trim().toLowerCase().replace(/[\s-]/g, "");
+  const liste = cs.filter((c) => !q || [c.num, c.plaque, c.chauffeur, c.badge].join(" ").toLowerCase().replace(/[\s-]/g, "").indexOf(q) >= 0);
+  let h = entete("Inventaire " + REF.campagne, MOI ? "👷 " + MOI : "", '<span class="logo">MESSENT</span>');
+  if (DEMO) h += '<div class="ban">Mode démonstration : rien n\'est envoyé au bureau.</div>';
+  h += '<div class="hero"><div class="ring"><svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="' + R + '" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="9"/><circle cx="46" cy="46" r="' + R + '" fill="none" stroke="#43c37a" stroke-width="9" stroke-linecap="round" stroke-dasharray="' + (C * p) + ' ' + C + '"/></svg><b>' + faits + '/' + cs.length + '</b></div>' +
+    '<div><h1>' + (faits === cs.length && cs.length ? "Tout est fait ! 🏆" : (cs.length - faits) + " camion" + (cs.length - faits > 1 ? "s" : "") + " à faire") + '</h1><p>Campagne ' + esc(REF.campagne) + ' · liste du ' + fmtDate(REF.maj) + '</p></div></div>';
+  h += '<input class="rech" type="search" placeholder="🔍 N° de camion, plaque, chauffeur…" value="' + esc(recherche) + '" oninput="recherche=this.value;majListe()">';
+  h += '<div id="liste">' + listeCamions(liste) + '</div>';
+  h += '<p style="text-align:center"><button class="lien" onclick="actualiser()">🔄 Actualiser la liste</button>' + (DEMO ? '' : ' · <button class="lien" onclick="deconnexion()">Se déconnecter</button>') + '</p>';
+  $("app").innerHTML = h;
+}
+function listeCamions(liste) {
+  if (!liste.length) return '<p class="sub" style="text-align:center">Aucun camion ne correspond.</p>';
+  return liste.map((c) => { const s = statut(c);
+    return '<button class="camion" onclick="ouvrirCamion(\'' + c.id + '\')"><span class="num" style="background:' + (s.cls === "e-fait" || s.cls === "e-envoi" ? "var(--green)" : s.cls === "e-cours" ? "var(--orange)" : "var(--navy2)") + '"><span><small>N°</small>' + esc(c.num || "?") + '</span></span>' +
+      '<span class="tx"><b>' + esc(c.chauffeur || "Sans chauffeur") + '</b><span class="plq">' + esc(c.plaque || "—") + '</span>' + (c.fait ? ' <span class="mini" style="color:var(--mut)">par ' + esc(c.fait.par) + ' le ' + fmtDate(c.fait.date) + '</span>' : '') + '</span>' +
+      '<span class="etat ' + s.cls + '">' + s.txt + '</span></button>'; }).join("");
+}
+function majListe() { const cs = REF.camions.slice().sort((a, b) => (Number(a.num) || 999) - (Number(b.num) || 999)); const q = recherche.trim().toLowerCase().replace(/[\s-]/g, ""); $("liste").innerHTML = listeCamions(cs.filter((c) => !q || [c.num, c.plaque, c.chauffeur, c.badge].join(" ").toLowerCase().replace(/[\s-]/g, "").indexOf(q) >= 0)); }
+
+function ouvrirCamion(id) { camId = id; vue = "camion"; rendre(); scrollTo(0, 0); }
+function rendreCamion() {
+  const c = camion(camId), b = brouillon(c.id), s = statut(c);
+  let h = entete("Camion N°" + c.num, c.plaque, '<button onclick="retourAccueil()">‹</button>');
+  h += '<h1>' + esc(c.chauffeur || "Camion N°" + c.num) + '</h1><p class="sub">' + (c.dernier ? "Dernier inventaire : " + fmtDate(c.dernier.date) + " (" + esc(c.dernier.par || "") + ")" : "Premier inventaire de ce camion") + '</p>';
+  if (c.fait || s.cls === "e-envoi") h += '<div class="ban">' + (c.fait ? "✓ Déjà fait pour " + esc(REF.campagne) + " par " + esc(c.fait.par) + " le " + fmtDate(c.fait.date) + "." : "📤 Tu as déjà envoyé l'inventaire de ce camion.") + " Tu peux le refaire : le nouveau remplacera l'ancien.</div>";
+  const km = b ? b.km : "", ch = b && b.chauffeur != null ? b.chauffeur : c.chauffeur || "";
+  h += '<div class="idg"><div><span>N° camion</span><b>' + esc(c.num) + '</b></div><div><span>Plaque</span><b>' + esc(c.plaque || "—") + '</b></div>' +
+    '<div><span>Badge autoroute</span><b>' + esc(c.badge || "—") + '</b></div>' +
+    '<div><span>Kilométrage du jour</span><input class="fld" id="km" inputmode="numeric" placeholder="Compteur" value="' + esc(km) + '" oninput="majKm(this.value)"><div class="avant" id="kmav">' + kmAvant(c, km) + '</div></div>' +
+    '<div class="w"><span>Chauffeur</span><input class="fld" id="chf" value="' + esc(ch) + '" oninput="majChauffeur(this.value)"></div></div>';
+  h += '<div class="pied"><div><button class="btn" onclick="commencer()">' + (b ? "▶️ Reprendre l'inventaire" : "🚀 C'est parti !") + '</button></div></div>';
+  if (b) h += '<p style="text-align:center"><button class="lien" style="color:var(--red)" onclick="abandonner()">Effacer l\'inventaire en cours</button></p>';
+  $("app").innerHTML = h;
+}
+function kmAvant(c, km) {
+  const a = Number(String((c.dernier && c.dernier.km) || c.km || "").replace(/\D/g, "")), n = Number(String(km || "").replace(/\D/g, ""));
+  if (!a) return "";
+  let t = "En " + anneeAvant(c) + " : " + kmTxt(a);
+  if (n) t += n >= a ? ' · <span class="diffkm">+' + kmTxt(n - a) + '</span>' : ' · <span style="color:var(--red);font-weight:700">plus petit qu\'avant ?</span>';
+  return t;
+}
+function brouillonOuNeuf(c) { return brouillon(c.id) || { debut: nowISO(), rep: {}, km: "", chauffeur: null, commentaire: "", ajouts: [], retires: {} }; }
+function majKm(v) { const c = camion(camId), b = brouillonOuNeuf(c); b.km = v.replace(/\D/g, ""); sauverBrouillon(c.id, b); $("kmav").innerHTML = kmAvant(c, b.km); }
+function majChauffeur(v) { const c = camion(camId), b = brouillonOuNeuf(c); b.chauffeur = v; sauverBrouillon(c.id, b); }
+function commencer() { const c = camion(camId), b = brouillonOuNeuf(c); sauverBrouillon(c.id, b); secIdx = premiereSectionIncomplete(c, b); vue = "saisie"; rendre(); scrollTo(0, 0); }
+function abandonner() { if (!confirm("Effacer l'inventaire en cours de ce camion ?")) return; localStorage.removeItem(cleBrouillon(camId)); rendre(); }
+function retourAccueil() { vue = "accueil"; rendre(); scrollTo(0, 0); }
+function premiereSectionIncomplete(c, b) {
+  const its = itemsDe(c, b);
+  for (let i = 0; i < SECTIONS.length; i++) if (its.some((it) => it.cat === SECTIONS[i].cat && !estFait(it, rep(b, it.id)))) return i;
+  return 0;
+}
+
+/* ---------- saisie section par section ---------- */
+function rendreSaisie() {
+  const c = camion(camId), b = brouillon(c.id), its = itemsDe(c, b);
+  const sec = SECTIONS[secIdx], ici = its.filter((i) => i.cat === sec.cat);
+  const tot = its.length, fait = its.filter((i) => estFait(i, rep(b, i.id))).length;
+  let h = entete("N°" + c.num + " · " + (b.chauffeur != null ? b.chauffeur : c.chauffeur || ""), fait + " / " + tot + " vérifiés", '<button onclick="vue=\'camion\';rendre()">‹</button>');
+  h += '<div class="steps">' + SECTIONS.map((s, i) => { const l = its.filter((x) => x.cat === s.cat), f = l.filter((x) => estFait(x, rep(b, x.id))).length;
+    return '<button class="' + (i === secIdx ? "on" : "") + '" onclick="allerSection(' + i + ')"><span class="e">' + (l.length && f === l.length ? "✅" : s.emo) + '</span>' + s.court + ' ' + f + '/' + l.length + '<i style="width:' + (l.length ? f / l.length * 100 : 0) + '%"></i></button>'; }).join("") +
+    '<button onclick="allerBilan()"><span class="e">🏁</span>Bilan</button></div>';
+  h += '<div class="barre"><i style="width:' + (tot ? fait / tot * 100 : 0) + '%"></i></div>';
+  h += ici.map((it) => carte(c, b, it)).join("") || '<p class="sub">Rien dans cette section.</p>';
+  h += '<button class="ajout" onclick="ajouterArticle()">＋ Ajouter un article dans « ' + esc(sec.cat) + ' »</button>';
+  const der = secIdx === SECTIONS.length - 1;
+  h += '<div class="pied"><div>' + (secIdx > 0 ? '<button class="btn sec" onclick="allerSection(' + (secIdx - 1) + ')">‹ ' + SECTIONS[secIdx - 1].court + '</button>' : '') +
+    '<button class="btn ' + (der ? "vert" : "navy") + '" onclick="' + (der ? "allerBilan()" : "allerSection(" + (secIdx + 1) + ")") + '">' + (der ? "🏁 Voir le bilan" : SECTIONS[secIdx + 1].emo + " " + SECTIONS[secIdx + 1].court + " ›") + '</button></div></div>';
+  $("app").innerHTML = h;
+  const st = document.querySelector(".steps"), tp = document.querySelector(".top"); if (st && tp) st.style.top = tp.offsetHeight + "px";
+}
+function carte(c, b, it) {
+  const r = rep(b, it.id), d = compare(c, it, r), fait = estFait(it, r), av = avantDe(c, it.id);
+  const cls = !fait ? "" : d && (d.cls === "d-moins") ? " alerte" : d && d.cls === "d-plus" ? " plus" : " fait";
+  let h = '<div class="art' + cls + '" id="a_' + it.id + '"><div class="ah"><span class="emo">' + emoji(it.nom) + '</span><span class="tx"><b>' + esc(it.nom) + '</b><span class="avd">' + esc(txtAvant(c, it)) + '</span></span>' +
+    '<span class="ok-ico">' + (fait ? (cls === " alerte" ? "⚠️" : "✅") : "") + '</span></div><div class="ctl">';
+  const id = "'" + it.id + "'";
+  if (it.type === "qte") {
+    h += '<div class="stp"><button class="pm" onclick="qte(' + id + ',-1)">−</button><output class="' + (r.qte == null ? "vide" : "") + '">' + (r.qte == null ? "?" : r.qte) + '</output><button class="pm" onclick="qte(' + id + ',1)">+</button></div>';
+    if (r.qte == null && av && av.qte != null) h += '<button class="pareil" onclick="pareil(' + id + ')">👍 J\'en compte ' + av.qte + ', comme l\'an dernier</button>';
+    else if (r.qte == null) h += '<button class="pareil" onclick="setQte(' + id + ',0)">Aucun dans le camion (0)</button>';
+  } else {
+    h += '<div class="yn"><button class="y' + (r.ok === true ? " on" : "") + '" onclick="oui(' + id + ',true)">✓ ' + (it.type === "oui" || it.type === "date" ? "Oui" : "Présent") + '</button><button class="n' + (r.ok === false ? " on" : "") + '" onclick="oui(' + id + ',false)">✗ ' + (it.type === "oui" || it.type === "date" ? "Non" : "Absent") + '</button></div>';
+    if (it.type === "serie" && r.ok !== false) h += '<div class="petit"><span>N° série</span><input value="' + esc(r.info != null ? r.info : it.info || "") + '" onchange="info(' + id + ',this.value)" placeholder="N° de série"></div>';
+    if (it.type === "date" && r.ok !== false) h += '<div class="petit"><span>Date</span><input type="date" value="' + esc(r.info != null ? r.info : it.info || "") + '" onchange="info(' + id + ',this.value)"></div>';
+    if (it.type === "oui" && (it.info || r.info)) h += '<div class="petit"><span>Info</span><input value="' + esc(r.info != null ? r.info : it.info || "") + '" onchange="info(' + id + ',this.value)"></div>';
+  }
+  if (d) h += '<div class="diff ' + d.cls + '">' + d.txt + '</div>';
+  h += r.note != null ? '<div class="petit"><span>💬</span><input value="' + esc(r.note) + '" placeholder="Remarque (cassé, volé, à remplacer…)" onchange="note(' + id + ',this.value)"></div>' : '<button class="note-btn" onclick="note(' + id + ',\'\',true)">💬 Ajouter une remarque</button>';
+  if (it.ajout) h += ' <button class="note-btn" style="color:var(--red)" onclick="retirerAjout(' + id + ')">🗑️ Retirer cet article ajouté</button>';
+  else h += ' <button class="note-btn" onclick="retirerArticle(' + id + ')">· Plus dans ce camion</button>';
+  return h + '</div></div>';
+}
+function modif(itemId, fn, suivant) {
+  const c = camion(camId), b = brouillon(c.id); b.rep = b.rep || {};
+  const r = b.rep[itemId] || {}; const etaitFait = estFait(itemDe(c, b, itemId), r);
+  fn(r); b.rep[itemId] = r; sauverBrouillon(c.id, b);
+  const y = scrollY; rendreSaisie(); scrollTo(0, y);
+  const it = itemDe(c, b, itemId), d = compare(c, it, r);
+  if (d && (d.k === "moins" || d.k === "manque")) vibre([30, 40, 30]); else vibre();
+  if (suivant && !etaitFait && estFait(it, r)) allerAuSuivant(c, b, itemId);
+}
+const itemDe = (c, b, id) => itemsDe(c, b).find((i) => i.id === id);
+function allerAuSuivant(c, b, itemId) {
+  const ici = itemsDe(c, b).filter((i) => i.cat === SECTIONS[secIdx].cat);
+  const k = ici.findIndex((i) => i.id === itemId);
+  const n = ici.slice(k + 1).find((i) => !estFait(i, rep(b, i.id)));
+  if (n) { const el = $("a_" + n.id); if (el) setTimeout(() => { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.classList.add("actif"); setTimeout(() => el.classList.remove("actif"), 500); }, 120); }
+  else if (ici.every((i) => estFait(i, rep(b, i.id)))) toast("✅ Section « " + SECTIONS[secIdx].cat + " » terminée !");
+}
+function qte(id, d) { modif(id, (r) => { r.qte = Math.max(0, (r.qte == null ? (d > 0 ? 0 : 1) : r.qte) + d); r.ok = r.qte > 0; }); }
+function setQte(id, n) { modif(id, (r) => { r.qte = n; r.ok = n > 0; }, true); }
+function pareil(id) { const c = camion(camId), av = avantDe(c, id); setQte(id, av ? av.qte : 0); }
+function oui(id, v) { modif(id, (r) => { r.ok = r.ok === v ? null : v; }, true); }
+function info(id, v) { modif(id, (r) => { r.info = v.trim(); }); }
+function note(id, v, ouvrir) { modif(id, (r) => { r.note = v; }); if (ouvrir) setTimeout(() => { const i = document.querySelector("#a_" + id + " .petit:last-of-type input"); if (i) i.focus(); }, 50); }
+function allerSection(i) { secIdx = i; vue = "saisie"; rendre(); scrollTo(0, 0); }
+function ajouterArticle() {
+  const sec = SECTIONS[secIdx].cat;
+  ouvrirDlg('<h3>Ajouter un article</h3><p class="sub">Section « ' + esc(sec) + ' »</p><label class="l">Désignation</label><input class="fld" id="na-nom" placeholder="Ex. Ponceuse, Rallonge 25 m…">' +
+    '<label class="l">Comment on le compte ?</label><div class="sel" id="na-type">' + [["qte", "🔢 Quantité"], ["serie", "🏷️ N° de série"], ["oui", "✓ Oui / Non"]].map((t, i) => '<button data-t="' + t[0] + '" class="' + ((sec === "Électroportatif" ? "serie" : sec === "Camion" ? "oui" : "qte") === t[0] ? "on" : "") + '" onclick="this.parentNode.querySelectorAll(\'button\').forEach(x=>x.classList.remove(\'on\'));this.classList.add(\'on\')">' + t[1] + '</button>').join("") + '</div>' +
+    '<div style="display:flex;gap:10px;margin-top:16px"><button class="btn sec" onclick="$(\'dlg\').close()">Annuler</button><button class="btn" onclick="validerAjout()">Ajouter</button></div>');
+  setTimeout(() => $("na-nom").focus(), 50);
+}
+function validerAjout() {
+  const nom = $("na-nom").value.trim(); if (!nom) return $("na-nom").focus();
+  const type = ($("na-type").querySelector(".on") || {}).dataset.t || "qte";
+  const c = camion(camId), b = brouillon(c.id); b.ajouts = b.ajouts || [];
+  const it = { id: "n" + uid(), cat: SECTIONS[secIdx].cat, nom, type, info: "", ajout: true };
+  b.ajouts.push(it); sauverBrouillon(c.id, b); $("dlg").close(); rendreSaisie();
+  setTimeout(() => { const el = $("a_" + it.id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 80);
+}
+function retirerAjout(id) { const c = camion(camId), b = brouillon(c.id); b.ajouts = (b.ajouts || []).filter((i) => i.id !== id); if (b.rep) delete b.rep[id]; sauverBrouillon(c.id, b); rendreSaisie(); }
+function retirerArticle(id) {
+  const c = camion(camId), b = brouillon(c.id), it = itemDe(c, b, id);
+  if (!confirm("« " + it.nom + " » ne fait plus partie de ce camion (vendu, réformé, changé de camion…) ?\n\nIl sera retiré de la fiche du camion. S'il a été perdu ou volé, réponds plutôt « Absent ».")) return;
+  b.retires = b.retires || {}; b.retires[id] = true; sauverBrouillon(c.id, b); rendreSaisie(); toast("« " + esc(it.nom) + " » retiré de la fiche");
+}
+function ouvrirDlg(html) { const d = $("dlg"); d.innerHTML = html; try { d.showModal(); } catch (e) { d.setAttribute("open", ""); } }
+
+/* ---------- bilan ---------- */
+function analyse(c, b) {
+  const its = itemsDe(c, b), out = { tot: its.length, fait: 0, alertes: [], plus: [], attente: [], ok: 0 };
+  its.forEach((it) => { const r = rep(b, it.id), d = compare(c, it, r);
+    if (!estFait(it, r)) { out.attente.push({ it }); return; }
+    out.fait++;
+    if (d && (d.cls === "d-moins" || d.cls === "d-warn")) out.alertes.push({ it, d });
+    else if (d && d.cls === "d-plus") out.plus.push({ it, d });
+    else out.ok++; });
+  return out;
+}
+function allerBilan() { vue = "bilan"; rendre(); scrollTo(0, 0); }
+function rendreBilan() {
+  const c = camion(camId), b = brouillon(c.id), a = analyse(c, b);
+  const pc = a.tot ? Math.round(a.ok / a.tot * 100) : 0;
+  let h = entete("Bilan · N°" + c.num, c.plaque, '<button onclick="allerSection(' + (SECTIONS.length - 1) + ')">‹</button>');
+  h += '<div class="carte score"><span style="font-size:52px">' + (a.attente.length ? "🧐" : a.alertes.length ? "🔎" : "🏆") + '</span><div><div class="gros">' + pc + ' %</div><div class="sub" style="margin:2px 0 0">' + (a.attente.length ? "Il reste " + a.attente.length + " article(s) à vérifier" : a.alertes.length ? "Inventaire complet, avec " + a.alertes.length + " point(s) à regarder" : "Tout est conforme, bravo !") + '</div></div></div>';
+  h += '<div class="kpis"><div><b style="color:var(--green)">' + a.ok + '</b><span>👍 conformes</span></div><div><b style="color:var(--red)">' + a.alertes.length + '</b><span>⚠️ à regarder</span></div><div><b style="color:var(--blue)">' + a.plus.length + '</b><span>⬆️ en plus</span></div></div>';
+  const bloc = (titre, l, tag) => l.length ? '<h2>' + titre + '</h2><div class="liste">' + l.map((x) => '<div class="li" onclick="revoir(\'' + x.it.id + '\')"><span class="emo" style="width:36px;height:36px;font-size:20px">' + emoji(x.it.nom) + '</span><span class="tx"><b>' + esc(x.it.nom) + '</b><small>' + (x.d ? x.d.txt : esc(x.it.cat)) + '</small></span><span class="tag ' + tag + '">›</span></div>').join("") + '</div>' : '';
+  h += bloc("⏳ Pas encore vérifié", a.attente, "t-o") + bloc("⚠️ À regarder", a.alertes, "t-r") + bloc("⬆️ En plus / nouveau", a.plus, "t-b");
+  const km = b.km ? kmTxt(b.km) : "";
+  h += '<h2>📝 Commentaire</h2><textarea class="fld" placeholder="Dégâts, propreté, matériel à commander…" oninput="majCommentaire(this.value)">' + esc(b.commentaire || "") + '</textarea>';
+  h += '<p class="sub" style="margin-top:10px">' + (km ? "Kilométrage : " + km : "⚠️ Kilométrage non saisi") + ' · <button class="lien" onclick="vue=\'camion\';rendre()">modifier</button></p>';
+  h += '<div class="pied"><div><button class="btn vert" onclick="envoyer()">📤 Envoyer au bureau</button></div></div>';
+  $("app").innerHTML = h;
+}
+function majCommentaire(v) { const c = camion(camId), b = brouillon(c.id); b.commentaire = v; sauverBrouillon(c.id, b); }
+function revoir(id) { const c = camion(camId), b = brouillon(c.id), it = itemDe(c, b, id); secIdx = Math.max(0, SECTIONS.findIndex((s) => s.cat === it.cat)); vue = "saisie"; rendre(); setTimeout(() => { const el = $("a_" + id); if (el) el.scrollIntoView({ block: "center" }); }, 30); }
+
+/* ---------- envoi au bureau (file d'attente si pas de réseau) ---------- */
+async function envoyer() {
+  const c = camion(camId), b = brouillon(c.id), a = analyse(c, b);
+  if (a.attente.length && !confirm(a.attente.length + " article(s) ne sont pas vérifiés : ils seront notés « non vérifié ».\n\nEnvoyer quand même ?")) return;
+  if (!b.km && !confirm("Le kilométrage n'est pas saisi. Envoyer quand même ?")) return;
+  const its = itemsDe(c, b), d = new Date(), id = "t" + uid();
+  const inv = { app: "INV-MESSENT", version: 1, id, camionId: c.id, num: c.num, plaque: c.plaque, badge: c.badge, chauffeur: (b.chauffeur != null ? b.chauffeur : c.chauffeur || "").trim(),
+    campagne: REF.campagne, date: today(), debut: b.debut, fin: nowISO(), par: MOI, source: "telephone", km: b.km || "", commentaire: (b.commentaire || "").trim(),
+    lignes: its.map((it) => { const r = rep(b, it.id), cmp = compare(c, it, r);
+      return { itemId: it.id, cat: it.cat, nom: it.nom, type: it.type, ok: r.ok === true || r.ok === false ? r.ok : (it.type === "qte" && r.qte != null ? r.qte > 0 : null), qte: it.type === "qte" ? (r.qte == null ? null : r.qte) : null,
+        info: r.info != null ? r.info : it.info || "", note: (r.note || "").trim(), ecart: cmp ? cmp.k : "", nouveau: !!it.ajout }; }),
+    retires: Object.keys(b.retires || {}).filter((k) => b.retires[k]).map((k) => { const it = c.items.find((x) => x.id === k); return { itemId: k, nom: it ? it.nom : "" }; }) };
+  const nomF = "inv_" + String(c.num || c.id).replace(/\W/g, "") + "_" + today() + "_" + pad(d.getHours()) + pad(d.getMinutes()) + "_" + id + ".json";
+  const f = fileEnvoi(); f.push({ path: CFG.depotPath + "/" + nomF, texte: JSON.stringify(inv, null, 1), camionId: c.id });
+  ecrireLS("inv_file", f);
+  const e = envoyes(); e[c.id] = { campagne: REF.campagne, date: nowISO() }; ecrireLS("inv_envoyes", e);
+  localStorage.removeItem(cleBrouillon(c.id));
+  vue = "fete"; FETE = { c, a }; rendre(); scrollTo(0, 0); confettis();
+  await traiterFile();
+  if (vue === "fete") rendreFete();
+}
+let envoiEnCours = false;
+async function traiterFile() {
+  if (envoiEnCours) return; envoiEnCours = true;
+  try {
+    let f = fileEnvoi();
+    while (f.length) {
+      if (!DEMO && !navigator.onLine) break;
+      const it = f[0];
+      try { if (DEMO) { await new Promise((r) => setTimeout(r, 600)); ecrireLS("inv_demo_envois", lireLS("inv_demo_envois", []).concat([JSON.parse(it.texte)])); } else await ecrireFichier(it.path, it.texte); }
+      catch (e) { console.warn(e); if (e.status === 401 || e.status === 403) toast("Accès refusé au dossier SharePoint (" + e.status + ")", 5000); break; }
+      f = fileEnvoi().filter((x) => x.path !== it.path); ecrireLS("inv_file", f);
+    }
+  } finally { envoiEnCours = false; if (vue !== "saisie" && vue !== "camion") rendre(); }
+}
+function voirFile() { const n = fileEnvoi().length; toast(n ? n + " inventaire(s) en attente d'envoi : ils partiront dès qu'il y aura du réseau." : "Tout est bien arrivé au bureau ✓", 3500); if (n) traiterFile(); }
+addEventListener("online", traiterFile);
+
+/* ---------- fête ---------- */
+let FETE = null;
+function rendreFete() {
+  const { c, a } = FETE, n = fileEnvoi().filter((x) => x.camionId === c.id).length;
+  const suivant = REF.camions.slice().sort((x, y) => (Number(x.num) || 999) - (Number(y.num) || 999)).find((x) => x.id !== c.id && statut(x).cls === "e-afaire");
+  let h = entete("Inventaire envoyé", "", '<span class="logo">MESSENT</span>');
+  h += '<div class="fete"><div class="big">' + (a.alertes.length ? "👏" : "🏆") + '</div><h1>Camion N°' + esc(c.num) + ' terminé !</h1><p class="sub">' + (n ? "⏳ En attente de réseau : il partira tout seul dès que possible." : "📤 Bien reçu au bureau.") + '</p>' +
+    '<div class="kpis"><div><b style="color:var(--green)">' + a.ok + '</b><span>conformes</span></div><div><b style="color:var(--red)">' + a.alertes.length + '</b><span>à regarder</span></div><div><b style="color:var(--blue)">' + a.plus.length + '</b><span>en plus</span></div></div></div>';
+  h += '<div class="pied"><div><button class="btn sec" onclick="retourAccueil()">Accueil</button>' + (suivant ? '<button class="btn" onclick="ouvrirCamion(\'' + suivant.id + '\')">Suivant : N°' + esc(suivant.num) + ' ›</button>' : '') + '</div></div>';
+  $("app").innerHTML = h;
+}
+function confettis() {
+  const cv = $("confettis"), x = cv.getContext("2d"); cv.width = innerWidth; cv.height = innerHeight;
+  const col = ["#b03335", "#1e2f4d", "#43c37a", "#f0a040", "#2b6cd4", "#ffd60a"];
+  const P = Array.from({ length: 140 }, () => ({ x: Math.random() * cv.width, y: -20 - Math.random() * cv.height * .5, vx: (Math.random() - .5) * 3, vy: 2 + Math.random() * 4, r: Math.random() * 6.3, s: 5 + Math.random() * 6, c: col[Math.floor(Math.random() * col.length)] }));
+  let t = 0;
+  (function f() { x.clearRect(0, 0, cv.width, cv.height); P.forEach((p) => { p.x += p.vx; p.y += p.vy; p.vy += .05; p.r += .1; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore(); }); if (++t < 200) requestAnimationFrame(f); else x.clearRect(0, 0, cv.width, cv.height); })();
+}
+
+async function actualiser() { toast("Mise à jour…", 1200); if (await chargerRef()) rendre(); traiterFile(); }
+
+/* ---------- démarrage ---------- */
+(async function demarrer() {
+  if ("serviceWorker" in navigator && !DEMO && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  const ok = await initAuth();
+  if (!ok) { if (msalApp) { vue = "connexion"; rendre(); } return; }
+  if (!(await chargerRef())) return;
+  rendre();
+  traiterFile();
+})();
+</script>
+</body>
+</html>
