@@ -282,9 +282,11 @@ function compare(c, it, r) {
     if (d > 0) return { cls: "d-plus", txt: "⬆️ " + d + " de plus que l'an dernier (" + a + " → " + r.qte + ")", k: "plus", n: d };
     return { cls: "d-egal", txt: "👍 Pareil que l'an dernier", k: "egal" };
   }
+  const yn = it.type === "oui" || it.type === "date";
   if (r.ok === false) {
-    if (av && av.ok === true) return { cls: "d-moins", txt: "❌ Présent l'an dernier, plus là aujourd'hui", k: "manque" };
-    return { cls: "d-warn", txt: "❌ Absent" + (av && av.ok === false ? " (déjà absent l'an dernier)" : ""), k: "absent" };
+    if (av && av.ok === true) return { cls: "d-moins", txt: yn ? "❌ « Oui » l'an dernier, « Non » aujourd'hui" : "❌ Présent l'an dernier, plus là aujourd'hui", k: "manque" };
+    if (av && av.ok === false) return { cls: "d-warn", txt: yn ? "⚠️ Toujours « Non » (déjà « Non » l'an dernier)" : "⚠️ Toujours absent (déjà absent l'an dernier)", k: "absent" };
+    return { cls: "d-warn", txt: yn ? "❌ Non" : "❌ Absent", k: "absent" };
   }
   if (it.type === "date" && r.info) {
     const j = Math.round((new Date(r.info + "T12:00") - new Date(today() + "T12:00")) / 864e5);
@@ -293,7 +295,9 @@ function compare(c, it, r) {
   }
   if (it.type === "serie" && av && av.info && r.info && numSerie(av.info) !== numSerie(r.info)) return { cls: "d-warn", txt: "🔁 N° de série différent de l'an dernier (" + esc(numSerie(av.info)) + ")", k: "change" };
   if (!av) return { cls: "d-plus", txt: "✨ Nouveau dans ce camion", k: "nouveau" };
-  return { cls: "d-egal", txt: "👍 Comme l'an dernier", k: "egal" };
+  if (av.ok === false) return { cls: "d-plus", txt: yn ? "✅ « Non » l'an dernier, « Oui » aujourd'hui" : "✅ Absent l'an dernier, de retour aujourd'hui", k: "retrouve" };
+  if (av.ok !== true) return { cls: "d-plus", txt: "✓ OK (pas vérifié l'an dernier)", k: "retrouve" };
+  return { cls: "d-egal", txt: yn ? "👍 « Oui » comme l'an dernier" : "👍 Présent comme l'an dernier", k: "egal" };
 }
 const numSerie = (s) => String(s || "").replace(/\s*\(.*$/, "").replace(/\s+/g, "").toUpperCase();
 function txtAvant(c, it) {
