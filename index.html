@@ -141,6 +141,12 @@ dialog h3{margin:0 0 8px}
 .sel{display:flex;gap:6px;flex-wrap:wrap}
 .sel button{border:2px solid var(--sep);background:#fff;border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer}
 .sel button.on{border-color:var(--navy);background:var(--navy);color:#fff}
+.puces{display:flex;gap:8px;margin:0 0 12px}
+.puces button{flex:1;border:0;border-radius:99px;background:var(--card);min-height:42px;font-size:14.5px;font-weight:700;color:var(--mut);cursor:pointer}
+.puces button.on{background:var(--navy);color:#fff}
+.quipar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.quipar span{background:#e3f4ea;color:var(--green);font-weight:700;font-size:14px;border-radius:99px;padding:5px 12px}
+.parqui{display:block;font-size:13.5px;color:var(--green);font-weight:600;margin-top:3px}
 /* photos */
 .photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px}
 .permis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
@@ -261,10 +267,11 @@ const photoPut = (k, b) => idbOp("readwrite", (s) => s.put(b, k));
 const photoGet = (k) => idbOp("readonly", (s) => s.get(k));
 const photoDel = (k) => idbOp("readwrite", (s) => s.delete(k)).catch(() => {});
 const URLS = {};
+const surSP = (k) => String(k || "").charAt(0) === "@";   // photo déjà envoyée : « @ » + chemin dans le SharePoint
 function vignettes() {
   document.querySelectorAll("img[data-k]").forEach(async (im) => {
     const k = im.dataset.k;
-    if (!URLS[k]) { const b = await photoGet(k).catch(() => null); if (!b) return; URLS[k] = URL.createObjectURL(b); }
+    if (!URLS[k]) { const b = await (surSP(k) ? lireFichier(k.slice(1)).then((r) => r.blob()) : photoGet(k)).catch(() => null); if (!b) return; URLS[k] = URL.createObjectURL(b); }
     im.src = URLS[k];
   });
 }
@@ -288,20 +295,20 @@ async function photosChoisies(files) {
   if (!nouv.length) return;
   const b = brouillonOuNeuf(c); b.photos = b.photos || { etat: [] }; b.photos.etat = b.photos.etat || [];
   if (cible === "etat") b.photos.etat = b.photos.etat.concat(nouv);
-  else { if (b.photos[cible]) photoDel(b.photos[cible]); b.photos[cible] = nouv[0]; }
+  else { if (b.photos[cible] && !surSP(b.photos[cible])) photoDel(b.photos[cible]); b.photos[cible] = nouv[0]; }
   sauverBrouillon(c.id, b); vibre();
   const y = scrollY; rendre(); scrollTo(0, y);
   if (cible !== "etat") toast("✅ Permis " + (cible === "permisRecto" ? "recto" : "verso") + " pris en photo");
 }
 async function supprimerPhoto(cible, k) {
-  if (!confirm("Supprimer cette photo ?")) return;
+  if (!confirm(surSP(k) ? "Retirer cette photo de l'inventaire ?" : "Supprimer cette photo ?")) return;
   const c = camion(camId), b = brouillon(c.id); if (!b || !b.photos) return;
   if (cible === "etat") b.photos.etat = (b.photos.etat || []).filter((x) => x !== k); else b.photos[cible] = null;
-  photoDel(k); sauverBrouillon(c.id, b);
+  if (!surSP(k)) photoDel(k); sauverBrouillon(c.id, b);
   const y = scrollY; rendre(); scrollTo(0, y);
 }
 function tuile(cible, k, label) {
-  if (k) return '<div class="ph pris"' + (cible !== "etat" ? ' onclick="prendrePhoto(\'' + cible + '\')"' : '') + '><img data-k="' + k + '" alt=""><span class="lb">' + label + '</span><button class="x" onclick="event.stopPropagation();supprimerPhoto(\'' + cible + '\',\'' + k + '\')">✕</button></div>';
+  if (k) return '<div class="ph pris"' + (cible !== "etat" ? ' onclick="prendrePhoto(\'' + cible + '\')"' : '') + '><img data-k="' + esc(k) + '" alt=""><span class="lb">' + label + '</span><button class="x" onclick="event.stopPropagation();supprimerPhoto(\'' + cible + '\',this.parentNode.querySelector(\'img\').dataset.k)">✕</button></div>';
   return '<button class="ph" onclick="prendrePhoto(\'' + cible + '\')"><span><span class="gros">📷</span><br>' + label + '</span></button>';
 }
 const estPermis = (it) => /permis/i.test(it.nom);
@@ -404,6 +411,69 @@ function txtAvant(c, it) {
   return "En " + an + " : " + (av.ok === true ? "présent ✓" : av.ok === false ? "absent ✗" : "non vérifié");
 }
 
+/* ---------- inventaires déjà faits (par moi ou un collègue) ----------
+   Sources : la référence du PC (inventaires intégrés), le dossier INVENTAIRES TELEPHONE (envoyés, pas encore intégrés)
+   et la mémoire de ce téléphone (tout juste envoyés). Le plus récent gagne. */
+let RECENTS = {}, recentsLus = false;
+async function chargerRecents() {
+  if (DEMO || !REF) return;
+  try {
+    const l = (await (await graph("/drives/" + await drive() + "/root:/" + encChemin(CFG.depotPath) + ":/children?$select=name&$top=200", { cache: "no-store" })).json()).value || [];
+    const lus = await Promise.all(l.filter((x) => /^inv_.*\.json$/i.test(x.name)).map((x) => lireFichier(CFG.depotPath + "/" + x.name).then((r) => r.json()).catch(() => null)));
+    const m = {};
+    lus.forEach((t) => { if (t && t.app === "INV-MESSENT" && t.campagne === REF.campagne && (!m[t.camionId] || (t.fin || "") > (m[t.camionId].fin || ""))) m[t.camionId] = t; });
+    RECENTS = { campagne: REF.campagne, m }; recentsLus = true; ecrireLS("inv_recents", RECENTS);
+  } catch (e) { console.warn(e); recentsLus = false; RECENTS = lireLS("inv_recents", {}); }
+}
+const enAttente = (c) => fileEnvoi().some((x) => x.camionId === c.id);
+function faitDe(c) {   // → { inv, integre, complet } ou null
+  let r = c.fait ? { inv: c.fait.inv || c.fait, integre: true, complet: !!c.fait.inv } : null;
+  const mieux = (t) => { if (!r || (t.fin || "") > (r.inv.fin || r.inv.date || "")) r = { inv: t, integre: false, complet: true }; };
+  const p = RECENTS.campagne === REF.campagne && RECENTS.m && RECENTS.m[c.id]; if (p) mieux(p);
+  const e = envoyes()[c.id];
+  if (e && e.campagne === REF.campagne && (DEMO || !recentsLus || enAttente(c) || Date.now() - new Date(e.date).getTime() < 9e5)) {
+    if (e.inv) mieux(e.inv); else if (!r) r = { inv: { par: MOI, date: e.date }, integre: false, complet: false };
+  }
+  return r;
+}
+const nomDe = (p) => !p ? "?" : p === MOI ? "toi" : p;
+const parQui = (inv) => "par " + esc(nomDe(inv.par)) + " le " + fmtDate(inv.date) + (inv.modifiePar ? " · modifié par " + esc(nomDe(inv.modifiePar)) + " le " + fmtDate(inv.modifieLe) : "");
+/* rouvre un inventaire envoyé sous forme de brouillon : réponses, remarques et photos comprises */
+function brouillonDepuis(c, f) {
+  const t = f.inv, b = { debut: t.debut || nowISO(), rep: {}, km: t.km || "", chauffeur: t.chauffeur || null, commentaire: t.commentaire || "", ajouts: [], retires: {}, gardees: [], base: { id: t.id, par: t.par, date: t.date, photos: t.photos || null } };
+  (t.lignes || []).forEach((l) => {
+    if (!c.items.some((i) => i.id === l.itemId)) {
+      if (f.integre || l.horsFiche) { b.gardees.push(Object.assign({}, l, { horsFiche: true })); return; }   // article retiré de la fiche depuis : on garde la ligne telle quelle
+      b.ajouts.push({ id: l.itemId, cat: l.cat, nom: l.nom, type: l.type, info: l.info || "", ajout: true });
+    }
+    const r = { ok: l.ok }; if (l.type === "qte") r.qte = l.qte; else r.info = l.info || ""; if (l.note) r.note = l.note;
+    b.rep[l.itemId] = r;
+  });
+  if (!f.integre) (t.retires || []).forEach((x) => { b.retires[x.itemId] = true; });
+  const p = t.photos;
+  if (p) {
+    const app = "@" + CFG.depotPath.replace(/\/[^/]*$/, "") + "/" + p.dossier + "/", perm = p.permisDossier ? "@" + PERMIS_RACINE.replace(/\/PERMIS DE CONDUIRE$/, "") + "/" + p.permisDossier + "/" : app;
+    b.photos = { etat: (p.etat || []).map((n) => app + n), permisRecto: p.permisRecto ? perm + p.permisRecto : null, permisVerso: p.permisVerso ? perm + p.permisVerso : null };
+    if (p.titulaire) b.titulaire = p.titulaire;
+  }
+  return b;
+}
+function modifierInventaire() {
+  const c = camion(camId), f = faitDe(c), b0 = brouillon(c.id); if (!f || !f.complet) return;
+  if (b0 && !confirm("Un inventaire est déjà commencé sur ce téléphone pour ce camion. L'abandonner et modifier celui qui a été envoyé ?")) return;
+  if (b0) clesPhotos(b0).filter((k) => !surSP(k)).forEach(photoDel);
+  sauverBrouillon(c.id, brouillonDepuis(c, f)); secIdx = 0; vue = "saisie"; rendre(); scrollTo(0, 0);
+}
+function refaireInventaire() { if (confirm("Refaire l'inventaire de zéro ? Quand tu l'enverras, il remplacera celui déjà fait (réponses et photos).\n\nPour corriger ou compléter, utilise plutôt « Modifier ».")) commencer(); }
+function resumeFait(c, f) {
+  const a = analyse(c, brouillonDepuis(c, f)), p = f.inv.photos || {}, n = (p.etat || []).length, np = (p.permisRecto ? 1 : 0) + (p.permisVerso ? 1 : 0);
+  let h = '<h2>Résultat</h2><div class="kpis"><div><b style="color:var(--green)">' + a.ok + '</b><span>👍 conformes</span></div><div><b style="color:var(--red)">' + a.alertes.length + '</b><span>⚠️ à regarder</span></div><div><b style="color:var(--blue)">' + a.plus.length + '</b><span>⬆️ en plus</span></div></div>';
+  const l = a.alertes.concat(a.plus).map((x) => ({ it: x.it, t: x.d.txt })).concat(a.attente.map((x) => ({ it: x.it, t: "⏳ Pas vérifié" })));
+  if (l.length) h += '<div class="liste">' + l.map((x) => '<div class="li" style="cursor:default"><span class="emo" style="width:36px;height:36px;font-size:20px">' + emoji(x.it.nom) + '</span><span class="tx"><b>' + esc(x.it.nom) + '</b><small>' + x.t + '</small></span></div>').join("") + '</div>';
+  if (f.inv.commentaire) h += '<p class="sub" style="margin-top:10px">📝 ' + esc(f.inv.commentaire) + '</p>';
+  return h + '<p class="sub" style="margin-top:10px">📸 ' + (n ? n + " photo" + (n > 1 ? "s" : "") + " du camion" : "Aucune photo du camion") + ' · 🪪 ' + (np === 2 ? "permis recto/verso" : np ? "permis : 1 photo sur 2" : "pas de photo du permis") + '</p>';
+}
+
 /* ---------- affichage ---------- */
 function erreur(html) { $("app").innerHTML = '<div class="top"><span class="logo">MESSENT</span><span class="t">Inventaire camions</span></div><div class="erreur">' + html + '</div><button class="btn sec" onclick="location.reload()">Réessayer</button>'; }
 function entete(titre, sous, gauche) {
@@ -421,10 +491,9 @@ function rendre() {
   rendreAccueil();
 }
 function statut(c) {
-  const e = envoyes()[c.id];
-  if (c.fait) return { cls: "e-fait", txt: "✓ Fait" };
-  if (e && e.campagne === REF.campagne) return { cls: "e-envoi", txt: "📤 Envoyé" };
-  const b = brouillon(c.id);
+  const b = brouillon(c.id), f = faitDe(c);
+  if (f && b && b.base) return { cls: "e-cours", txt: "✏️ Modif en cours" };
+  if (f) return enAttente(c) ? { cls: "e-envoi", txt: "⏳ À envoyer" } : { cls: "e-fait", txt: "✓ Fait" };
   if (b) { const its = itemsDe(c, b), f = its.filter((i) => estFait(i, rep(b, i.id))).length; return { cls: "e-cours", txt: "En cours " + Math.round(f / Math.max(1, its.length) * 100) + " %" }; }
   return { cls: "e-afaire", txt: "À faire" };
 }
@@ -434,17 +503,18 @@ function rendreConnexion() {
     '<button class="btn navy" onclick="connexion()">Se connecter</button></div>';
 }
 function rendreAccueil() {
-  const cs = REF.camions.slice().sort((a, b) => (Number(a.num) || 999) - (Number(b.num) || 999));
-  const faits = cs.filter((c) => statut(c).cls === "e-fait" || statut(c).cls === "e-envoi").length;
+  const cs = REF.camions, qui = {};
+  cs.forEach((c) => { const f = faitDe(c); if (f) { const n = nomDe(f.inv.par); qui[n] = (qui[n] || 0) + 1; } });
+  const faits = cs.filter(faitDe).length;
   const p = cs.length ? faits / cs.length : 0, R = 40, C = 2 * Math.PI * R;
-  const q = recherche.trim().toLowerCase().replace(/[\s-]/g, "");
-  const liste = cs.filter((c) => !q || [c.num, c.plaque, c.chauffeur, c.badge].join(" ").toLowerCase().replace(/[\s-]/g, "").indexOf(q) >= 0);
   let h = entete("Inventaire " + REF.campagne, MOI ? "👷 " + MOI : "", '<span class="logo">MESSENT</span>');
   if (DEMO) h += '<div class="ban">Mode démonstration : rien n\'est envoyé au bureau.</div>';
   h += '<div class="hero"><div class="ring"><svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="' + R + '" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="9"/><circle cx="46" cy="46" r="' + R + '" fill="none" stroke="#43c37a" stroke-width="9" stroke-linecap="round" stroke-dasharray="' + (C * p) + ' ' + C + '"/></svg><b>' + faits + '/' + cs.length + '</b></div>' +
     '<div><h1>' + (faits === cs.length && cs.length ? "Tout est fait ! 🏆" : (cs.length - faits) + " camion" + (cs.length - faits > 1 ? "s" : "") + " à faire") + '</h1><p>Campagne ' + esc(REF.campagne) + ' · liste du ' + fmtDate(REF.maj) + '</p></div></div>';
+  if (faits) h += '<div class="quipar">' + Object.keys(qui).sort((a, b) => a === "toi" ? -1 : b === "toi" ? 1 : a.localeCompare(b)).map((n) => '<span>👷 ' + esc(n === "toi" ? "Toi" : n) + ' : ' + qui[n] + '</span>').join("") + '</div>';
+  h += '<div class="puces">' + [["tous", "Tous " + cs.length], ["afaire", "À faire " + (cs.length - faits)], ["faits", "✓ Faits " + faits]].map((x) => '<button class="' + (filtre === x[0] ? "on" : "") + '" onclick="filtre=\'' + x[0] + '\';rendre()">' + x[1] + '</button>').join("") + '</div>';
   h += '<input class="rech" type="search" placeholder="🔍 N° de camion, plaque, chauffeur…" value="' + esc(recherche) + '" oninput="recherche=this.value;majListe()">';
-  h += '<div id="liste">' + listeCamions(liste) + '</div>';
+  h += '<div id="liste">' + listeCamions(camionsFiltres()) + '</div>';
   h += '<p style="text-align:center"><button class="lien" onclick="actualiser()">🔄 Actualiser la liste</button>' + (DEMO ? '' : ' · <button class="lien" onclick="deconnexion()">Se déconnecter</button>') + '</p>';
   $("app").innerHTML = h;
 }
@@ -452,24 +522,42 @@ function listeCamions(liste) {
   if (!liste.length) return '<p class="sub" style="text-align:center">Aucun camion ne correspond.</p>';
   return liste.map((c) => { const s = statut(c);
     return '<button class="camion" onclick="ouvrirCamion(\'' + c.id + '\')"><span class="num" style="background:' + (s.cls === "e-fait" || s.cls === "e-envoi" ? "var(--green)" : s.cls === "e-cours" ? "var(--orange)" : "var(--navy2)") + '"><span><small>N°</small>' + esc(c.num || "?") + '</span></span>' +
-      '<span class="tx"><b>' + esc(c.chauffeur || "Sans chauffeur") + '</b><span class="plq">' + esc(c.plaque || "—") + '</span>' + (c.fait ? ' <span class="mini" style="color:var(--mut)">par ' + esc(c.fait.par) + ' le ' + fmtDate(c.fait.date) + '</span>' : '') + '</span>' +
+      '<span class="tx"><b>' + esc(c.chauffeur || "Sans chauffeur") + '</b><span class="plq">' + esc(c.plaque || "—") + '</span>' + (faitDe(c) ? '<span class="parqui">✓ ' + parQui(faitDe(c).inv) + '</span>' : '') + '</span>' +
       '<span class="etat ' + s.cls + '">' + s.txt + '</span></button>'; }).join("");
 }
-function majListe() { const cs = REF.camions.slice().sort((a, b) => (Number(a.num) || 999) - (Number(b.num) || 999)); const q = recherche.trim().toLowerCase().replace(/[\s-]/g, ""); $("liste").innerHTML = listeCamions(cs.filter((c) => !q || [c.num, c.plaque, c.chauffeur, c.badge].join(" ").toLowerCase().replace(/[\s-]/g, "").indexOf(q) >= 0)); }
+let filtre = "tous";
+function camionsFiltres() {
+  const q = recherche.trim().toLowerCase().replace(/[\s-]/g, "");
+  return REF.camions.slice().sort((a, b) => (Number(a.num) || 999) - (Number(b.num) || 999))
+    .filter((c) => filtre === "tous" || (filtre === "faits") === !!faitDe(c))
+    .filter((c) => !q || [c.num, c.plaque, c.chauffeur, c.badge].join(" ").toLowerCase().replace(/[\s-]/g, "").indexOf(q) >= 0);
+}
+function majListe() { $("liste").innerHTML = listeCamions(camionsFiltres()); }
 
 function ouvrirCamion(id) { camId = id; vue = "camion"; rendre(); scrollTo(0, 0); }
 function rendreCamion() {
   const c = camion(camId), b = brouillon(c.id), s = statut(c);
   let h = entete("Camion N°" + c.num, c.plaque, '<button onclick="retourAccueil()">‹</button>');
   h += '<h1>' + esc(c.chauffeur || "Camion N°" + c.num) + '</h1><p class="sub">' + (c.dernier ? "Dernier inventaire : " + fmtDate(c.dernier.date) + " (" + esc(c.dernier.par || "") + ")" : "Premier inventaire de ce camion") + '</p>';
-  if (c.fait || s.cls === "e-envoi") h += '<div class="ban">' + (c.fait ? "✓ Déjà fait pour " + esc(REF.campagne) + " par " + esc(c.fait.par) + " le " + fmtDate(c.fait.date) + "." : "📤 Tu as déjà envoyé l'inventaire de ce camion.") + " Tu peux le refaire : le nouveau remplacera l'ancien.</div>";
+  const f = faitDe(c);
+  if (f) h += '<div class="ban" style="background:#e3f4ea;color:#14602f">✓ <b>Inventaire ' + esc(REF.campagne) + ' fait</b> ' + parQui(f.inv) + '.' + (enAttente(c) ? ' ⏳ En attente de réseau.' : '') + '</div>';
+  if (f && b && !b.base) h += '<div class="ban">⚠️ Tu as aussi un inventaire commencé sur ce téléphone. Si tu l\'envoies, il remplacera celui déjà fait.</div>';
+  if (f && !b) {   // consultation : ce qui a été relevé, puis « Modifier »
+    h += '<div class="idg"><div><span>Plaque</span><b>' + esc(c.plaque || "—") + '</b></div><div><span>Kilométrage</span><b>' + (kmTxt(f.inv.km) || "—") + '</b></div><div class="w"><span>Chauffeur</span><b>' + esc(f.inv.chauffeur || c.chauffeur || "—") + '</b></div></div>';
+    if (f.complet) h += resumeFait(c, f);
+    else h += '<p class="sub" style="margin-top:12px">Le détail n\'est pas encore disponible : ouvre l\'appli du bureau une fois, puis touche « Actualiser la liste ».</p>';
+    h += '<p style="text-align:center"><button class="lien" style="color:var(--mut)" onclick="refaireInventaire()">Refaire de zéro</button></p>';
+    h += '<div class="pied"><div>' + (f.complet ? '<button class="btn navy" onclick="modifierInventaire()">✏️ Modifier cet inventaire</button>' : '<button class="btn sec" style="flex:1" onclick="retourAccueil()">Retour</button>') + '</div></div>';
+    $("app").innerHTML = h; return;
+  }
   const km = b ? b.km : "", ch = b && b.chauffeur != null ? b.chauffeur : c.chauffeur || "";
   h += '<div class="idg"><div><span>N° camion</span><b>' + esc(c.num) + '</b></div><div><span>Plaque</span><b>' + esc(c.plaque || "—") + '</b></div>' +
     '<div><span>Badge autoroute</span><b>' + esc(c.badge || "—") + '</b></div>' +
     '<div><span>Kilométrage du jour</span><input class="fld" id="km" inputmode="numeric" placeholder="Compteur" value="' + esc(km) + '" oninput="majKm(this.value)"><div class="avant" id="kmav">' + kmAvant(c, km) + '</div></div>' +
     '<div class="w"><span>Chauffeur</span><input class="fld" id="chf" value="' + esc(ch) + '" oninput="majChauffeur(this.value)"></div></div>';
-  h += '<div class="pied"><div><button class="btn" onclick="commencer()">' + (b ? "▶️ Reprendre l'inventaire" : "🚀 C'est parti !") + '</button></div></div>';
-  if (b) h += '<p style="text-align:center"><button class="lien" style="color:var(--red)" onclick="abandonner()">Effacer l\'inventaire en cours</button></p>';
+  h += '<div class="pied"><div><button class="btn" onclick="commencer()">' + (b && b.base ? "▶️ Continuer la modification" : b ? "▶️ Reprendre l'inventaire" : "🚀 C'est parti !") + '</button></div></div>';
+  if (b) h += '<p style="text-align:center"><button class="lien" style="color:var(--red)" onclick="abandonner()">' + (b.base ? "Annuler la modification" : "Effacer l\'inventaire en cours") + '</button></p>';
+  if (f && b && !b.base && f.complet) h += '<p style="text-align:center"><button class="lien" onclick="modifierInventaire()">✏️ Modifier plutôt celui déjà fait</button></p>';
   $("app").innerHTML = h;
 }
 function kmAvant(c, km) {
@@ -483,7 +571,7 @@ function brouillonOuNeuf(c) { return brouillon(c.id) || { debut: nowISO(), rep: 
 function majKm(v) { const c = camion(camId), b = brouillonOuNeuf(c); b.km = v.replace(/\D/g, ""); sauverBrouillon(c.id, b); $("kmav").innerHTML = kmAvant(c, b.km); }
 function majChauffeur(v) { const c = camion(camId), b = brouillonOuNeuf(c); b.chauffeur = v; sauverBrouillon(c.id, b); }
 function commencer() { const c = camion(camId), b = brouillonOuNeuf(c); sauverBrouillon(c.id, b); secIdx = premiereSectionIncomplete(c, b); vue = "saisie"; rendre(); scrollTo(0, 0); }
-function abandonner() { if (!confirm("Effacer l'inventaire en cours de ce camion (et ses photos) ?")) return; clesPhotos(brouillon(camId)).forEach(photoDel); localStorage.removeItem(cleBrouillon(camId)); rendre(); }
+function abandonner() { const b = brouillon(camId); if (!confirm(b && b.base ? "Annuler la modification ? L'inventaire déjà envoyé reste tel quel." : "Effacer l'inventaire en cours de ce camion (et ses photos) ?")) return; clesPhotos(b).filter((k) => !surSP(k)).forEach(photoDel); localStorage.removeItem(cleBrouillon(camId)); rendre(); }
 function retourAccueil() { vue = "accueil"; rendre(); scrollTo(0, 0); }
 function premiereSectionIncomplete(c, b) {
   const its = itemsDe(c, b);
@@ -609,15 +697,21 @@ function rendreBilan() {
     '<div class="photos">' + et.map((k, i) => tuile("etat", k, "Photo " + (i + 1))).join("") + '<button class="ph" onclick="prendrePhoto(\'etat\')"><span><span class="gros">📷</span><br>' + (et.length ? "Ajouter" : "Prendre des photos") + '</span></button></div>';
   h += '<h2>📝 Commentaire</h2><textarea class="fld" placeholder="Dégâts, propreté, matériel à commander…" oninput="majCommentaire(this.value)">' + esc(b.commentaire || "") + '</textarea>';
   h += '<p class="sub" style="margin-top:10px">' + (km ? "Kilométrage : " + km : "⚠️ Kilométrage non saisi") + ' · <button class="lien" onclick="vue=\'camion\';rendre()">modifier</button></p>';
-  h += '<div class="pied"><div><button class="btn vert" onclick="envoyer()">📤 Envoyer au bureau</button></div></div>';
+  h += '<div class="pied"><div><button class="btn vert" onclick="envoyer()">' + (b.base ? "📤 Envoyer la modification" : "📤 Envoyer au bureau") + '</button></div></div>';
   $("app").innerHTML = h; vignettes();
 }
 function majCommentaire(v) { const c = camion(camId), b = brouillon(c.id); b.commentaire = v; sauverBrouillon(c.id, b); }
 function revoir(id) { const c = camion(camId), b = brouillon(c.id), it = itemDe(c, b, id); secIdx = Math.max(0, SECTIONS.findIndex((s) => s.cat === it.cat)); vue = "saisie"; rendre(); setTimeout(() => { const el = $("a_" + id); if (el) el.scrollIntoView({ block: "center" }); }, 30); }
 
 /* ---------- envoi au bureau (file d'attente si pas de réseau) ---------- */
-async function envoyer() {
+let preparation = false;
+async function envoyer() { if (preparation) return; preparation = true; try { await preparerEnvoi(); } finally { preparation = false; } }
+async function preparerEnvoi() {
   const c = camion(camId), b = brouillon(c.id), a = analyse(c, b);
+  /* un collègue l'a-t-il fait ou modifié entre-temps ? */
+  if (navigator.onLine) await Promise.race([chargerRecents(), new Promise((r) => setTimeout(r, 4000))]);
+  const dj = faitDe(c);
+  if (dj && dj.inv.id && dj.inv.id !== (b.base && b.base.id) && !confirm("Attention : cet inventaire a déjà été envoyé " + (dj.inv.modifiePar ? "et modifié par " + nomDe(dj.inv.modifiePar) : "par " + nomDe(dj.inv.par)) + ".\n\nLe tien va le remplacer. Envoyer quand même ?")) return;
   if (a.attente.length && !confirm(a.attente.length + " article(s) ne sont pas vérifiés : ils seront notés « non vérifié ».\n\nEnvoyer quand même ?")) return;
   if (!b.km && !confirm("Le kilométrage n'est pas saisi. Envoyer quand même ?")) return;
   const ph = photosDe(b), itP = itemsDe(c, b).find(estPermis);
@@ -626,7 +720,8 @@ async function envoyer() {
   const its = itemsDe(c, b), d = new Date(), id = "t" + uid();
   /* photos : PHOTOS CAMIONS / Camion 75 - GS-456-BW / 2026 / 2026-12-21 14h30 Etat 01.jpg */
   const propre = (s) => String(s || "").replace(/[\\/:*?"<>|#%]/g, "-").replace(/\s+/g, " ").trim();
-  const dossierRel = DOSSIER_PHOTOS + "/" + propre("Camion " + (c.num || c.id) + (c.plaque ? " - " + c.plaque : "")) + "/" + propre(REF.campagne);
+  const bp = (b.base && b.base.photos) || {}, nomDeCle = (k) => k.slice(k.lastIndexOf("/") + 1);
+  const dossierRel = bp.dossier || DOSSIER_PHOTOS + "/" + propre("Camion " + (c.num || c.id) + (c.plaque ? " - " + c.plaque : "")) + "/" + propre(REF.campagne);
   const racine = CFG.depotPath.replace(/\/[^/]*$/, "") + "/" + dossierRel;
   const pref = today() + " " + pad(d.getHours()) + "h" + pad(d.getMinutes()) + " ";
   const envoisPhotos = [], photos = { dossier: dossierRel, etat: [] };
@@ -634,26 +729,33 @@ async function envoyer() {
   if (ph.permisRecto || ph.permisVerso) {
     const tit = titulaireDe(c, b);
     if (!tit) { alert("Indique à qui est le permis (Prénom NOM) pour le ranger dans le bon dossier."); if (itP) revoir(itP.id); return; }
-    photos.titulaire = tit; photos.permisDossier = dossierPermisRel(tit);
+    photos.titulaire = tit; photos.permisDossier = bp.permisDossier && bp.titulaire === tit ? bp.permisDossier : dossierPermisRel(tit);
+    if (bp.permisDossier !== photos.permisDossier) {   // le nom a été corrigé : les photos déjà envoyées sont recopiées dans le bon dossier
+      try { for (const x of ["permisRecto", "permisVerso"]) if (surSP(ph[x])) { const bl = await (await lireFichier(ph[x].slice(1))).blob(), k = "p" + uid(); await photoPut(k, bl); ph[x] = k; } }
+      catch (e) { alert("Il faut du réseau pour changer le nom du permis (les photos doivent être recopiées). Réessaie plus tard."); return; }
+    }
     const rp = PERMIS_RACINE.replace(/\/PERMIS DE CONDUIRE$/, "") + "/" + photos.permisDossier;
-    if (ph.permisRecto) { photos.permisRecto = today() + " Permis recto.jpg"; envoisPhotos.push({ path: rp + "/" + photos.permisRecto, photoKey: ph.permisRecto, camionId: c.id }); }
-    if (ph.permisVerso) { photos.permisVerso = today() + " Permis verso.jpg"; envoisPhotos.push({ path: rp + "/" + photos.permisVerso, photoKey: ph.permisVerso, camionId: c.id }); }
+    if (surSP(ph.permisRecto)) photos.permisRecto = nomDeCle(ph.permisRecto);
+    else if (ph.permisRecto) { photos.permisRecto = today() + " Permis recto.jpg"; envoisPhotos.push({ path: rp + "/" + photos.permisRecto, photoKey: ph.permisRecto, camionId: c.id }); }
+    if (surSP(ph.permisVerso)) photos.permisVerso = nomDeCle(ph.permisVerso);
+    else if (ph.permisVerso) { photos.permisVerso = today() + " Permis verso.jpg"; envoisPhotos.push({ path: rp + "/" + photos.permisVerso, photoKey: ph.permisVerso, camionId: c.id }); }
   }
-  (ph.etat || []).forEach((k, i) => { const n = pref + "Etat " + pad(i + 1) + ".jpg"; photos.etat.push(n); envoisPhotos.push({ path: racine + "/" + n, photoKey: k, camionId: c.id }); });
+  (ph.etat || []).forEach((k, i) => { if (surSP(k)) { photos.etat.push(nomDeCle(k)); return; } const n = pref + "Etat " + pad(i + 1) + ".jpg"; photos.etat.push(n); envoisPhotos.push({ path: racine + "/" + n, photoKey: k, camionId: c.id }); });
   const inv = { app: "INV-MESSENT", version: 1, id, camionId: c.id, num: c.num, plaque: c.plaque, badge: c.badge, chauffeur: (b.chauffeur != null ? b.chauffeur : c.chauffeur || "").trim(),
     campagne: REF.campagne, date: today(), debut: b.debut, fin: nowISO(), par: MOI, source: "telephone", km: b.km || "", commentaire: (b.commentaire || "").trim(),
     lignes: its.map((it) => { const r = rep(b, it.id), cmp = compare(c, it, r);
       return { itemId: it.id, cat: it.cat, nom: it.nom, type: it.type, ok: r.ok === true || r.ok === false ? r.ok : (it.type === "qte" && r.qte != null ? r.qte > 0 : null), qte: it.type === "qte" ? (r.qte == null ? null : r.qte) : null,
-        info: r.info != null ? r.info : it.info || "", note: (r.note || "").trim(), ecart: cmp ? cmp.k : "", nouveau: !!it.ajout }; }),
+        info: r.info != null ? r.info : it.info || "", note: (r.note || "").trim(), ecart: cmp ? cmp.k : "", nouveau: !!it.ajout }; }).concat(b.gardees || []),
     retires: Object.keys(b.retires || {}).filter((k) => b.retires[k]).map((k) => { const it = c.items.find((x) => x.id === k); return { itemId: k, nom: it ? it.nom : "" }; }),
-    photos: envoisPhotos.length ? photos : null };
+    photos: photos.etat.length || photos.permisRecto || photos.permisVerso ? photos : null };
+  if (b.base) { inv.par = b.base.par || MOI; inv.date = b.base.date || inv.date; inv.modifieDe = b.base.id; inv.modifiePar = MOI; inv.modifieLe = nowISO(); }
   const nomF = "inv_" + String(c.num || c.id).replace(/\W/g, "") + "_" + today() + "_" + pad(d.getHours()) + pad(d.getMinutes()) + "_" + id + ".json";
   /* les photos partent d'abord, l'inventaire en dernier : le bureau ne le voit qu'une fois les photos arrivées */
   const f = fileEnvoi().concat(envoisPhotos); f.push({ path: CFG.depotPath + "/" + nomF, texte: JSON.stringify(inv, null, 1), camionId: c.id });
   ecrireLS("inv_file", f);
-  const e = envoyes(); e[c.id] = { campagne: REF.campagne, date: nowISO() }; ecrireLS("inv_envoyes", e);
+  const e = envoyes(); e[c.id] = { campagne: REF.campagne, date: nowISO(), inv }; ecrireLS("inv_envoyes", e);
   localStorage.removeItem(cleBrouillon(c.id));
-  vue = "fete"; FETE = { c, a }; rendre(); scrollTo(0, 0); confettis();
+  vue = "fete"; FETE = { c, a, modif: !!b.base }; rendre(); scrollTo(0, 0); confettis();
   await traiterFile();
   if (vue === "fete") rendreFete();
 }
@@ -674,7 +776,7 @@ async function traiterFile() {
       }
       catch (e) { console.warn(e); if (e.status === 401 || e.status === 403) toast("Accès refusé au dossier SharePoint (" + e.status + ")", 5000); break; }
       f = fileEnvoi().filter((x) => x.path !== it.path); ecrireLS("inv_file", f);
-      if (it.photoKey) photoDel(it.photoKey);
+      if (it.photoKey) { photoDel(it.photoKey); delete URLS["@" + it.path]; }
     }
   } finally { envoiEnCours = false; if (vue !== "saisie" && vue !== "camion") rendre(); }
 }
@@ -684,10 +786,10 @@ addEventListener("online", traiterFile);
 /* ---------- fête ---------- */
 let FETE = null;
 function rendreFete() {
-  const { c, a } = FETE, n = fileEnvoi().filter((x) => x.camionId === c.id).length;
+  const { c, a, modif } = FETE, n = fileEnvoi().filter((x) => x.camionId === c.id).length;
   const suivant = REF.camions.slice().sort((x, y) => (Number(x.num) || 999) - (Number(y.num) || 999)).find((x) => x.id !== c.id && statut(x).cls === "e-afaire");
-  let h = entete("Inventaire envoyé", "", '<span class="logo">MESSENT</span>');
-  h += '<div class="fete"><div class="big">' + (a.alertes.length ? "👏" : "🏆") + '</div><h1>Camion N°' + esc(c.num) + ' terminé !</h1><p class="sub">' + (n ? "⏳ En attente de réseau : il partira tout seul dès que possible." : "📤 Bien reçu au bureau.") + '</p>' +
+  let h = entete(modif ? "Modification envoyée" : "Inventaire envoyé", "", '<span class="logo">MESSENT</span>');
+  h += '<div class="fete"><div class="big">' + (a.alertes.length ? "👏" : "🏆") + '</div><h1>Camion N°' + esc(c.num) + ' ' + (modif ? "modifié" : "terminé") + ' !</h1><p class="sub">' + (n ? "⏳ En attente de réseau : il partira tout seul dès que possible." : "📤 Bien reçu au bureau.") + '</p>' +
     '<div class="kpis"><div><b style="color:var(--green)">' + a.ok + '</b><span>conformes</span></div><div><b style="color:var(--red)">' + a.alertes.length + '</b><span>à regarder</span></div><div><b style="color:var(--blue)">' + a.plus.length + '</b><span>en plus</span></div></div></div>';
   h += '<div class="pied"><div><button class="btn sec" onclick="retourAccueil()">Accueil</button>' + (suivant ? '<button class="btn" onclick="ouvrirCamion(\'' + suivant.id + '\')">Suivant : N°' + esc(suivant.num) + ' ›</button>' : '') + '</div></div>';
   $("app").innerHTML = h;
@@ -700,7 +802,16 @@ function confettis() {
   (function f() { x.clearRect(0, 0, cv.width, cv.height); P.forEach((p) => { p.x += p.vx; p.y += p.vy; p.vy += .05; p.r += .1; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore(); }); if (++t < 200) requestAnimationFrame(f); else x.clearRect(0, 0, cv.width, cv.height); })();
 }
 
-async function actualiser() { toast("Mise à jour…", 1200); if (await chargerRef()) rendre(); traiterFile(); }
+async function actualiser() { toast("Mise à jour…", 1200); if (await chargerRef()) { await chargerRecents(); rendre(); } traiterFile(); }
+/* l'accueil se met à jour tout seul : on voit avancer le collègue */
+let majEnCours = false;
+async function majDouce() {
+  if (DEMO || !REF || majEnCours || vue !== "accueil" || document.hidden || !navigator.onLine) return;
+  majEnCours = true;
+  try { if (await chargerRef(true)) await chargerRecents(); if (vue === "accueil" && document.activeElement !== document.querySelector(".rech")) { const y = scrollY; rendre(); scrollTo(0, y); } } finally { majEnCours = false; }
+}
+document.addEventListener("visibilitychange", majDouce);
+setInterval(majDouce, 60000);
 
 /* ---------- démarrage ---------- */
 (async function demarrer() {
@@ -708,7 +819,8 @@ async function actualiser() { toast("Mise à jour…", 1200); if (await chargerR
   const ok = await initAuth();
   if (!ok) { if (msalApp) { vue = "connexion"; rendre(); } return; }
   if (!(await chargerRef())) return;
-  rendre();
+  RECENTS = lireLS("inv_recents", {}); rendre();
+  chargerRecents().then(() => { if (vue === "accueil") rendre(); });
   traiterFile();
 })();
 </script>
